@@ -1,6 +1,6 @@
 # Arduino Nano Wiring Diagram: Thermal Hunting Station
 
-This diagram is based on the `arduino/weatherstation.ino` firmware. It is optimized for a single-sensor thermal detection setup.
+This diagram is based on the `arduino/weatherstation/weatherstation.ino` firmware. It is optimized for a single-sensor thermal detection setup.
 
 ##  Components Needed
 *   **Arduino Nano** (Atmega328P)
