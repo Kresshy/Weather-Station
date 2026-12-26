@@ -70,13 +70,18 @@ public class BluetoothConnection implements Connection {
      *
      * @param listener The listener to receive hardware events.
      */
+    private static final int MAX_BUFFER_LENGTH = 4096;
+
     public synchronized void start(HardwareEventListener listener) {
         Timber.d("START SERVICE");
+        this.listener = listener;
 
         cancelTasks();
 
         state = ConnectionState.disconnected;
-        listener.onConnectionStateChange(ConnectionState.disconnected);
+        if (this.listener != null) {
+            this.listener.onConnectionStateChange(ConnectionState.disconnected);
+        }
     }
 
     /**
@@ -87,6 +92,7 @@ public class BluetoothConnection implements Connection {
      */
     public synchronized void connect(Parcelable device, HardwareEventListener listener) {
         Timber.d("connect to: " + device);
+        this.listener = listener;
 
         state = ConnectionState.connecting;
         bluetoothDevice = (BluetoothDevice) device;
@@ -98,7 +104,9 @@ public class BluetoothConnection implements Connection {
         connectFuture = executorService.submit(connectRunnable);
         Timber.d("SUBMIT ConnectRunnable " + device);
 
-        listener.onConnectionStateChange(ConnectionState.connecting);
+        if (this.listener != null) {
+            this.listener.onConnectionStateChange(ConnectionState.connecting);
+        }
     }
 
     /**
@@ -131,7 +139,9 @@ public class BluetoothConnection implements Connection {
         Timber.d("SUBMIT ConnectedRunnable");
 
         state = ConnectionState.connected;
-        listener.onConnectionStateChange(ConnectionState.connected);
+        if (listener != null) {
+            listener.onConnectionStateChange(ConnectionState.connected);
+        }
     }
 
     /** Shuts down all active connection tasks and closes the underlying sockets and streams. */
@@ -139,7 +149,19 @@ public class BluetoothConnection implements Connection {
         Timber.d("stop");
         cancelAllTasks();
         state = ConnectionState.stopped;
-        listener.onConnectionStateChange(ConnectionState.stopped);
+        if (listener != null) {
+            listener.onConnectionStateChange(ConnectionState.stopped);
+        }
+    }
+
+    private synchronized void handleConnectionLost() {
+        if (state == ConnectionState.stopped) {
+            return;
+        }
+        state = ConnectionState.disconnected;
+        if (listener != null) {
+            listener.onConnectionStateChange(ConnectionState.disconnected);
+        }
     }
 
     private void cancelAllTasks() {
@@ -227,12 +249,20 @@ public class BluetoothConnection implements Connection {
             }
 
             try {
-                if (socket == null) return;
+                if (socket == null) {
+                    handleConnectionLost();
+                    return;
+                }
                 socket.connect();
                 Timber.d("CONNECT_OK");
                 connected(socket);
             } catch (IOException connectException) {
                 Timber.e("CONNECT_FAIL " + connectException.getMessage() + " ATTEMPTING FALLBACK");
+                try {
+                    socket.close();
+                } catch (IOException e) {
+                    Timber.e("Closing failed primary socket");
+                }
                 try {
                     BluetoothSocket fallbackSocket =
                             device.createRfcommSocketToServiceRecord(MY_UUID);
@@ -240,12 +270,10 @@ public class BluetoothConnection implements Connection {
                     connected(fallbackSocket);
                 } catch (IOException connectException2) {
                     Timber.e("FALLBACK CONNECT_FAIL " + connectException2.getMessage());
-                    listener.onToastMessage("Failed to connect...");
-                    try {
-                        socket.close();
-                    } catch (IOException e) {
-                        Timber.e("Closing the socket");
+                    if (listener != null) {
+                        listener.onToastMessage("Failed to connect...");
                     }
+                    handleConnectionLost();
                 }
             }
         }
@@ -293,11 +321,20 @@ public class BluetoothConnection implements Connection {
 
             while (isRunning) {
                 try {
-                    if (!socket.isConnected()) throw new IOException();
+                    if (!socket.isConnected() || inputStream == null) {
+                        throw new IOException("Socket disconnected");
+                    }
 
                     if (inputStream.available() > 0) {
                         bytes = inputStream.read(buffer);
+                        if (bytes == -1) {
+                            throw new IOException("Bluetooth stream closed (EOF)");
+                        }
                         curMsg.append(new String(buffer, 0, bytes, Charset.forName("UTF-8")));
+
+                        if (curMsg.length() > MAX_BUFFER_LENGTH) {
+                            curMsg.delete(0, curMsg.length() - MAX_BUFFER_LENGTH);
+                        }
 
                         int endIdx = curMsg.indexOf(endMarker);
                         while (endIdx != -1) {
@@ -311,7 +348,9 @@ public class BluetoothConnection implements Connection {
                                 String fullMessage =
                                         curMsg.substring(startIdx, endIdx + endMarker.length());
                                 Timber.d("New weather data available " + fullMessage);
-                                listener.onRawDataReceived(fullMessage);
+                                if (listener != null) {
+                                    listener.onRawDataReceived(fullMessage);
+                                }
 
                                 // Discard processed data including the junk before startIdx
                                 curMsg.delete(0, endIdx + endMarker.length());
@@ -327,8 +366,12 @@ public class BluetoothConnection implements Connection {
                         Thread.sleep(100);
                     }
                 } catch (Exception e) {
+                    boolean unexpectedLoss = isRunning;
                     Timber.e("Connection lost: " + e.getMessage());
                     isRunning = false;
+                    if (unexpectedLoss) {
+                        handleConnectionLost();
+                    }
                     break;
                 }
             }

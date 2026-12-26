@@ -146,4 +146,42 @@ public class DashboardUiContrastTest {
                     });
         }
     }
+
+    @Test
+    public void nonDataStateUpdate_doesNotAppendDuplicateChartEntries() {
+        try (ActivityScenario<WSActivity> scenario = ActivityScenario.launch(WSActivity.class)) {
+            scenario.onActivity(
+                    activity -> {
+                        NavHostFragment navHost =
+                                (NavHostFragment)
+                                        activity.getSupportFragmentManager()
+                                                .findFragmentById(R.id.nav_host_fragment);
+                        assertNotNull(navHost);
+                        Fragment current =
+                                navHost.getChildFragmentManager().getPrimaryNavigationFragment();
+                        assertTrue(current instanceof DashboardFragment);
+
+                        FakeWeatherRepository fakeRepo = (FakeWeatherRepository) weatherRepository;
+                        WeatherData sample = new WeatherData(2.5, 24.5, -65);
+                        fakeRepo.setProcessedWeatherData(
+                                new ProcessedWeatherData(
+                                        sample,
+                                        WeatherRepository.LaunchDecision.LAUNCH,
+                                        0.5,
+                                        -0.2,
+                                        80));
+                        Shadows.shadowOf(Looper.getMainLooper()).idle();
+
+                        // Trigger non-data state changes (should NOT duplicate chart entries)
+                        fakeRepo.setLaunchDetectorEnabled(false);
+                        Shadows.shadowOf(Looper.getMainLooper()).idle();
+                        fakeRepo.setLaunchDetectorEnabled(true);
+                        Shadows.shadowOf(Looper.getMainLooper()).idle();
+
+                        LineChart windChart =
+                                current.requireView().findViewById(R.id.windSpeedChart);
+                        assertEquals(1, windChart.getData().getDataSetByIndex(0).getEntryCount());
+                    });
+        }
+    }
 }

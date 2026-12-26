@@ -23,6 +23,7 @@ public class UIEventDelegate {
     private final WeatherViewModel viewModel;
 
     private boolean isReconnectDialogShowing = false;
+    private boolean isLocationDialogShowing = false;
     private Snackbar loadingSnackbar;
 
     /**
@@ -120,17 +121,28 @@ public class UIEventDelegate {
      * for Bluetooth discovery, providing a direct link to the system settings.
      */
     public void showLocationServicesDialog() {
+        if (isLocationDialogShowing) return;
+        isLocationDialogShowing = true;
         new MaterialAlertDialogBuilder(activity)
                 .setTitle(R.string.location_services_title)
                 .setMessage(R.string.location_services_message)
                 .setPositiveButton(
                         R.string.go_to_settings,
-                        (dialog, id) ->
-                                activity.startActivity(
-                                        new Intent(
-                                                android.provider.Settings
-                                                        .ACTION_LOCATION_SOURCE_SETTINGS)))
-                .setNegativeButton(R.string.cancel, (dialog, id) -> dialog.cancel())
+                        (dialog, id) -> {
+                            isLocationDialogShowing = false;
+                            activity.startActivity(
+                                    new Intent(
+                                            android.provider.Settings
+                                                    .ACTION_LOCATION_SOURCE_SETTINGS));
+                        })
+                .setNegativeButton(
+                        R.string.cancel,
+                        (dialog, id) -> {
+                            isLocationDialogShowing = false;
+                            dialog.cancel();
+                        })
+                .setOnCancelListener(dialog -> isLocationDialogShowing = false)
+                .setOnDismissListener(dialog -> isLocationDialogShowing = false)
                 .show();
     }
 }

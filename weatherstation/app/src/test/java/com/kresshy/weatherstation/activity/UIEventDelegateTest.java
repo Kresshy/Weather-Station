@@ -124,4 +124,28 @@ public class UIEventDelegateTest {
                     });
         }
     }
+
+    @Test
+    public void showLocationServicesDialog_doesNotStackDuplicateDialogs() {
+        try (ActivityScenario<WSActivity> scenario = ActivityScenario.launch(WSActivity.class)) {
+            scenario.onActivity(
+                    activity -> {
+                        ActivityMainBinding binding =
+                                ActivityMainBinding.inflate(activity.getLayoutInflater());
+                        WeatherViewModel viewModel =
+                                new ViewModelProvider(activity).get(WeatherViewModel.class);
+                        UIEventDelegate delegate =
+                                new UIEventDelegate(
+                                        activity, binding, sharedPreferences, viewModel);
+
+                        ShadowDialog.reset();
+                        delegate.showLocationServicesDialog();
+                        delegate.showLocationServicesDialog();
+
+                        assertTrue(
+                                "Should only show one Location Services dialog at a time",
+                                ShadowDialog.getShownDialogs().size() == 1);
+                    });
+        }
+    }
 }

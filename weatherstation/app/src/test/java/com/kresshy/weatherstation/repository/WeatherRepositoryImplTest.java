@@ -228,4 +228,55 @@ public class WeatherRepositoryImplTest {
         repository.onConnected();
         // Verify it doesn't crash
     }
+
+    @Test
+    public void onRawDataReceived_rejectsDs18b20PowerOnErrorWithoutLockingOutValidReadings() {
+        String rawError = "WS_error_end";
+        String rawValid = "WS_valid_end";
+        WeatherData errorReading = new WeatherData(2.0, 85.0);
+        WeatherData validReading = new WeatherData(2.5, 22.0);
+
+        when(messageParser.parse(rawError)).thenReturn(errorReading);
+        when(messageParser.parse(rawValid)).thenReturn(validReading);
+        when(thermalAnalyzer.analyze(any()))
+                .thenReturn(
+                        new ThermalAnalyzer.AnalysisResult(
+                                WeatherRepository.LaunchDecision.WAITING, 0, 0, 0));
+
+        repository.onRawDataReceived(rawError);
+        assertEquals(0, repository.getHistoricalWeatherData().size());
+
+        repository.onRawDataReceived(rawValid);
+        assertEquals(1, repository.getHistoricalWeatherData().size());
+        assertEquals(22.0, repository.getHistoricalWeatherData().get(0).getTemperature(), 0.001);
+    }
+
+    @Test
+    public void onRawDataReceived_recoversAfterConsecutiveShiftedReadings() {
+        String raw1 = "WS_1_end";
+        String rawShifted = "WS_shifted_end";
+        WeatherData initial = new WeatherData(2.0, 15.0);
+        WeatherData shifted = new WeatherData(2.0, 30.0); // 15C shift
+
+        when(messageParser.parse(raw1)).thenReturn(initial);
+        when(messageParser.parse(rawShifted)).thenReturn(shifted);
+        when(thermalAnalyzer.analyze(any()))
+                .thenReturn(
+                        new ThermalAnalyzer.AnalysisResult(
+                                WeatherRepository.LaunchDecision.WAITING, 0, 0, 0));
+
+        repository.onRawDataReceived(raw1);
+        repository.onRawDataReceived(rawShifted); // 1st outlier rejected
+        repository.onRawDataReceived(rawShifted); // 2nd outlier rejected
+        assertEquals(
+                15.0,
+                repository.getProcessedWeatherData().getValue().getWeatherData().getTemperature(),
+                0.001);
+
+        repository.onRawDataReceived(rawShifted); // 3rd consecutive agrees -> re-anchor
+        assertEquals(
+                30.0,
+                repository.getProcessedWeatherData().getValue().getWeatherData().getTemperature(),
+                0.001);
+    }
 }

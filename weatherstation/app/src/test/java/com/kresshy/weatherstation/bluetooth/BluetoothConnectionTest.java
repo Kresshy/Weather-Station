@@ -60,4 +60,36 @@ public class BluetoothConnectionTest {
     public void getState_returnsInitialStopped() {
         assertEquals(ConnectionState.stopped, bluetoothConnection.getState());
     }
+
+    @Test
+    public void connected_whenStreamReachesEof_transitionsToDisconnectedAndNotifiesListener()
+            throws Exception {
+        android.bluetooth.BluetoothSocket mockSocket =
+                mock(android.bluetooth.BluetoothSocket.class);
+        java.io.InputStream eofStream =
+                new java.io.InputStream() {
+                    @Override
+                    public int available() {
+                        return 1;
+                    }
+
+                    @Override
+                    public int read() {
+                        return -1;
+                    }
+
+                    @Override
+                    public int read(byte[] b) {
+                        return -1;
+                    }
+                };
+        when(mockSocket.isConnected()).thenReturn(true);
+        when(mockSocket.getInputStream()).thenReturn(eofStream);
+        when(mockSocket.getOutputStream()).thenReturn(new java.io.ByteArrayOutputStream());
+
+        bluetoothConnection.connected(mockSocket);
+
+        verify(listener, timeout(1500)).onConnectionStateChange(ConnectionState.disconnected);
+        assertEquals(ConnectionState.disconnected, bluetoothConnection.getState());
+    }
 }

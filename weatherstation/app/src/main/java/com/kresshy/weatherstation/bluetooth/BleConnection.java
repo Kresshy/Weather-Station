@@ -33,7 +33,7 @@ public class BleConnection implements Connection {
 
     private final Context context;
     private HardwareEventListener listener;
-    private ConnectionState state = ConnectionState.stopped;
+    private volatile ConnectionState state = ConnectionState.stopped;
     private BluetoothGatt bluetoothGatt;
     private BluetoothGattCharacteristic uartWriteCharacteristic;
 
@@ -53,6 +53,8 @@ public class BleConnection implements Connection {
             UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
 
     private final StringBuilder messageBuffer = new StringBuilder();
+    private final Object bufferLock = new Object();
+    private static final int MAX_BUFFER_LENGTH = 4096;
     private static final String END_MARKER = "_end";
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -88,6 +90,7 @@ public class BleConnection implements Connection {
             }
             bluetoothGatt = null;
         }
+        clearMessageBuffer();
 
         this.listener = listener;
         this.state = ConnectionState.connecting;
@@ -110,9 +113,17 @@ public class BleConnection implements Connection {
             }
             bluetoothGatt = null;
         }
+        clearMessageBuffer();
+        uartWriteCharacteristic = null;
         state = ConnectionState.stopped;
         if (listener != null) {
             listener.onConnectionStateChange(ConnectionState.stopped);
+        }
+    }
+
+    private void clearMessageBuffer() {
+        synchronized (bufferLock) {
+            messageBuffer.setLength(0);
         }
     }
 
@@ -161,9 +172,13 @@ public class BleConnection implements Connection {
                         if (PermissionHelper.hasConnectPermission(context)) {
                             gatt.close();
                         }
-                        if (bluetoothGatt == gatt) {
-                            bluetoothGatt = null;
+                        if (bluetoothGatt != null && bluetoothGatt != gatt) {
+                            Timber.d("Ignoring disconnect callback from stale GATT instance");
+                            return;
                         }
+                        bluetoothGatt = null;
+                        uartWriteCharacteristic = null;
+                        clearMessageBuffer();
                         state = ConnectionState.disconnected;
                         mainHandler.post(
                                 () -> {
@@ -194,6 +209,7 @@ public class BleConnection implements Connection {
                         }
                     } else {
                         Timber.e("BLE Service discovery failed with status: %d", status);
+                        failConnecting(gatt);
                     }
                 }
 
@@ -202,17 +218,14 @@ public class BleConnection implements Connection {
                         BluetoothGatt gatt,
                         android.bluetooth.BluetoothGattDescriptor descriptor,
                         int status) {
-                    if (CLIENT_CHARACTERISTIC_CONFIG_UUID.equals(descriptor.getUuid())
-                            && status == BluetoothGatt.GATT_SUCCESS) {
-                        Timber.i("BLE Notification channel confirmed ready.");
-                        state = ConnectionState.connected;
-                        mainHandler.post(
-                                () -> {
-                                    if (listener != null) {
-                                        listener.onConnected();
-                                        listener.onConnectionStateChange(ConnectionState.connected);
-                                    }
-                                });
+                    if (CLIENT_CHARACTERISTIC_CONFIG_UUID.equals(descriptor.getUuid())) {
+                        if (status == BluetoothGatt.GATT_SUCCESS) {
+                            Timber.i("BLE Notification channel confirmed ready.");
+                            notifyConnected();
+                        } else {
+                            Timber.e("BLE CCCD write failed with status: %d", status);
+                            failConnecting(gatt);
+                        }
                     }
                 }
 
@@ -327,6 +340,36 @@ public class BleConnection implements Connection {
         return false;
     }
 
+    private void notifyConnected() {
+        state = ConnectionState.connected;
+        mainHandler.post(
+                () -> {
+                    if (listener != null) {
+                        listener.onConnected();
+                        listener.onConnectionStateChange(ConnectionState.connected);
+                    }
+                });
+    }
+
+    private void failConnecting(BluetoothGatt gatt) {
+        if (PermissionHelper.hasConnectPermission(context)) {
+            gatt.disconnect();
+            gatt.close();
+        }
+        if (bluetoothGatt == gatt) {
+            bluetoothGatt = null;
+        }
+        uartWriteCharacteristic = null;
+        clearMessageBuffer();
+        state = ConnectionState.disconnected;
+        mainHandler.post(
+                () -> {
+                    if (listener != null) {
+                        listener.onConnectionStateChange(ConnectionState.disconnected);
+                    }
+                });
+    }
+
     private void enableNotifications(
             BluetoothGatt gatt, BluetoothGattCharacteristic characteristic) {
         if (!PermissionHelper.hasConnectPermission(context)) return;
@@ -335,47 +378,62 @@ public class BleConnection implements Connection {
         android.bluetooth.BluetoothGattDescriptor descriptor =
                 characteristic.getDescriptor(CLIENT_CHARACTERISTIC_CONFIG_UUID);
         if (descriptor != null) {
+            int props = characteristic.getProperties();
+            boolean useIndication =
+                    (props & BluetoothGattCharacteristic.PROPERTY_NOTIFY) == 0
+                            && (props & BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0;
+            byte[] value =
+                    useIndication
+                            ? android.bluetooth.BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+                            : android.bluetooth.BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE;
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                gatt.writeDescriptor(
-                        descriptor,
-                        android.bluetooth.BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
+                gatt.writeDescriptor(descriptor, value);
             } else {
-                descriptor.setValue(
-                        android.bluetooth.BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
+                descriptor.setValue(value);
                 gatt.writeDescriptor(descriptor);
             }
             Timber.d("CCCD notification enabled for %s", characteristic.getUuid());
+        } else {
+            Timber.w(
+                    "No CCCD descriptor on %s; assuming notifications active",
+                    characteristic.getUuid());
+            notifyConnected();
         }
     }
 
     private void processRawData(byte[] data) {
         if (data == null || data.length == 0) return;
 
-        String incoming = new String(data, StandardCharsets.UTF_8).trim();
-        if (incoming.isEmpty()) return;
+        String incoming = new String(data, StandardCharsets.UTF_8);
+        if (incoming.trim().isEmpty()) return;
 
         Timber.v("BLE Data Received: %s", incoming);
-        messageBuffer.append(incoming);
-
-        int endIdx = messageBuffer.indexOf(END_MARKER);
-        while (endIdx != -1) {
-            int startWS = messageBuffer.lastIndexOf("WS_", endIdx);
-            int startLegacy = messageBuffer.lastIndexOf("start_", endIdx);
-            int startIdx = Math.max(startWS, startLegacy);
-
-            if (startIdx != -1) {
-                String fullMessage =
-                        messageBuffer.substring(startIdx, endIdx + END_MARKER.length());
-                Timber.d("Parsed BLE PDU: %s", fullMessage);
-                mainHandler.post(
-                        () -> {
-                            if (listener != null) listener.onRawDataReceived(fullMessage);
-                        });
-                messageBuffer.delete(0, endIdx + END_MARKER.length());
-            } else {
-                messageBuffer.delete(0, endIdx + END_MARKER.length());
+        synchronized (bufferLock) {
+            messageBuffer.append(incoming);
+            if (messageBuffer.length() > MAX_BUFFER_LENGTH) {
+                messageBuffer.delete(0, messageBuffer.length() - MAX_BUFFER_LENGTH);
             }
-            endIdx = messageBuffer.indexOf(END_MARKER);
+
+            int endIdx = messageBuffer.indexOf(END_MARKER);
+            while (endIdx != -1) {
+                int startWS = messageBuffer.lastIndexOf("WS_", endIdx);
+                int startLegacy = messageBuffer.lastIndexOf("start_", endIdx);
+                int startIdx = Math.max(startWS, startLegacy);
+
+                if (startIdx != -1) {
+                    String fullMessage =
+                            messageBuffer.substring(startIdx, endIdx + END_MARKER.length());
+                    Timber.d("Parsed BLE PDU: %s", fullMessage);
+                    mainHandler.post(
+                            () -> {
+                                if (listener != null) listener.onRawDataReceived(fullMessage);
+                            });
+                    messageBuffer.delete(0, endIdx + END_MARKER.length());
+                } else {
+                    messageBuffer.delete(0, endIdx + END_MARKER.length());
+                }
+                endIdx = messageBuffer.indexOf(END_MARKER);
+            }
         }
     }
 }

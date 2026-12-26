@@ -106,8 +106,11 @@ public class WeatherMessageParser {
             String[] parts = pdu.split("[\\s,;]+");
 
             if (parts.length >= 2) {
-                double windSpeed = parseDoubleSafe(parts[0], 0.0);
-                double temperature = parseDoubleSafe(parts[1], 0.0);
+                Double windSpeed = parseDoubleOrNull(parts[0]);
+                Double temperature = parseDoubleOrNull(parts[1]);
+                if (windSpeed == null || temperature == null) {
+                    return null;
+                }
 
                 int nodeId = 0;
                 if (parts.length >= 3) {
@@ -125,14 +128,17 @@ public class WeatherMessageParser {
         return null;
     }
 
-    private double parseDoubleSafe(String value, double defaultValue) {
-        if (value == null) return defaultValue;
+    private Double parseDoubleOrNull(String value) {
+        if (value == null) return null;
         try {
-            // Handle both dot and comma as decimal separator
-            return Double.parseDouble(value.replace(',', '.'));
+            double parsed = Double.parseDouble(value.replace(',', '.'));
+            if (Double.isNaN(parsed) || Double.isInfinite(parsed)) {
+                return null;
+            }
+            return parsed;
         } catch (NumberFormatException e) {
             Timber.w("Failed to parse double in legacy message: %s", value);
-            return defaultValue;
+            return null;
         }
     }
 }

@@ -3,14 +3,16 @@ package com.kresshy.weatherstation.logging;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.preference.PreferenceManager;
 import android.util.Log;
+
+import androidx.preference.PreferenceManager;
 
 import timber.log.Timber;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -31,6 +33,11 @@ public class FileLoggingTree extends Timber.DebugTree {
     private static final String TAG = FileLoggingTree.class.getSimpleName();
     private final Context context;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    // Accessed exclusively on the single-threaded executor.
+    private final SimpleDateFormat fileNameFormat =
+            new SimpleDateFormat("dd-MM-yyyy-HH", Locale.ENGLISH);
+    private final SimpleDateFormat logTimeFormat =
+            new SimpleDateFormat("E MMM dd yyyy 'at' HH:mm:ss:SSS aaa", Locale.ENGLISH);
 
     /**
      * Initializes the logging tree with the application context. This context is used to retrieve
@@ -71,15 +78,9 @@ public class FileLoggingTree extends Timber.DebugTree {
                             directory.mkdirs();
                         }
 
-                        String fileNameTimeStamp =
-                                new SimpleDateFormat("dd-MM-yyyy-HH", Locale.ENGLISH)
-                                        .format(new Date());
-
-                        String logTimeStamp =
-                                new SimpleDateFormat(
-                                                "E MMM dd yyyy 'at' HH:mm:ss:SSS aaa",
-                                                Locale.ENGLISH)
-                                        .format(new Date());
+                        Date now = new Date();
+                        String fileNameTimeStamp = fileNameFormat.format(now);
+                        String logTimeStamp = logTimeFormat.format(now);
 
                         String fileName = fileNameTimeStamp + ".html";
 
@@ -92,18 +93,18 @@ public class FileLoggingTree extends Timber.DebugTree {
                         }
 
                         if (file.exists()) {
-                            OutputStream fileOutputStream = new FileOutputStream(file, true);
-                            fileOutputStream.write(
-                                    ("<p style=\"background:lightgray; padding:10px;\"><strong"
-                                                    + " style=\"background:lightblue;\"> "
-                                                    + logTimeStamp
-                                                    + " | "
-                                                    + tag
-                                                    + ":</strong> "
-                                                    + message
-                                                    + "</p>")
-                                            .getBytes());
-                            fileOutputStream.close();
+                            try (OutputStream fileOutputStream = new FileOutputStream(file, true)) {
+                                fileOutputStream.write(
+                                        ("<p style=\"background:lightgray; padding:10px;\"><strong"
+                                                        + " style=\"background:lightblue;\"> "
+                                                        + logTimeStamp
+                                                        + " | "
+                                                        + tag
+                                                        + ":</strong> "
+                                                        + message
+                                                        + "</p>")
+                                                .getBytes(StandardCharsets.UTF_8));
+                            }
                         }
                     } catch (Exception e) {
                         Log.e(TAG, "Error while logging into file : " + e);
@@ -138,23 +139,27 @@ public class FileLoggingTree extends Timber.DebugTree {
 
     /** Deletes log files that exceed the user-defined retention period. */
     private void deleteLogFilesOld(List<File> files) {
+        if (files == null || files.isEmpty()) return;
+
+        SharedPreferences sharedPreferences =
+                PreferenceManager.getDefaultSharedPreferences(context);
+        int daysToKeep;
+        try {
+            daysToKeep = Integer.parseInt(sharedPreferences.getString("pref_logging_days", "-1"));
+        } catch (NumberFormatException e) {
+            return;
+        }
+        if (daysToKeep <= 0) return;
+
+        Calendar cutoff = Calendar.getInstance();
+        cutoff.add(Calendar.DAY_OF_YEAR, -daysToKeep);
+        Date cutoffDate = cutoff.getTime();
+
         for (File file : files) {
             if (file.exists()) {
-                Calendar time = Calendar.getInstance();
-                SharedPreferences sharedPreferences =
-                        PreferenceManager.getDefaultSharedPreferences(context);
-
-                int daystokeep =
-                        Integer.parseInt(sharedPreferences.getString("pref_logging_days", "-1"));
-
-                // If days to keep is positive, apply the negative delta to the current time
-                if (daystokeep > 0) {
-                    time.add(Calendar.DAY_OF_YEAR, -daystokeep);
-
-                    Date lastModified = new Date(file.lastModified());
-                    if (lastModified.before(time.getTime())) {
-                        file.delete();
-                    }
+                Date lastModified = new Date(file.lastModified());
+                if (lastModified.before(cutoffDate)) {
+                    file.delete();
                 }
             }
         }

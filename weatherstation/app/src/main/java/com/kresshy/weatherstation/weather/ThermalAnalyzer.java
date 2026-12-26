@@ -4,8 +4,8 @@ import com.kresshy.weatherstation.repository.WeatherRepository;
 
 import timber.log.Timber;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.ArrayDeque;
+import java.util.Deque;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -46,11 +46,12 @@ public class ThermalAnalyzer {
     private static final double FAST_ALPHA = 0.5;
     private static final double SLOW_ALPHA = 0.1;
 
-    private final List<WeatherData> recentHistory = new ArrayList<>();
-    private double fastEmaTemp = -1;
-    private double slowEmaTemp = -1;
-    private double fastEmaWind = -1;
-    private double slowEmaWind = -1;
+    private final Deque<WeatherData> recentHistory = new ArrayDeque<>();
+    private boolean initialized = false;
+    private double fastEmaTemp = 0;
+    private double slowEmaTemp = 0;
+    private double fastEmaWind = 0;
+    private double slowEmaWind = 0;
 
     private boolean isEnabled = false;
     private double sensitivityFactor = 1.0;
@@ -65,7 +66,7 @@ public class ThermalAnalyzer {
      *
      * @param enabled Set to false to always return WAITING/0 score.
      */
-    public void setEnabled(boolean enabled) {
+    public synchronized void setEnabled(boolean enabled) {
         this.isEnabled = enabled;
     }
 
@@ -75,7 +76,7 @@ public class ThermalAnalyzer {
      *
      * @param sensitivity Factor to multiply the final score by (e.g., 0.7 to 1.3).
      */
-    public void setSensitivity(double sensitivity) {
+    public synchronized void setSensitivity(double sensitivity) {
         this.sensitivityFactor = sensitivity;
     }
 
@@ -87,11 +88,12 @@ public class ThermalAnalyzer {
      * @param current The latest weather reading.
      * @return An AnalysisResult containing trends, score, and launch decision.
      */
-    public AnalysisResult analyze(WeatherData current) {
+    public synchronized AnalysisResult analyze(WeatherData current) {
         updateHistory(current);
 
-        if (fastEmaTemp == -1) {
+        if (!initialized) {
             initializeEma(current);
+            initialized = true;
             return new AnalysisResult(WeatherRepository.LaunchDecision.WAITING, 0, 0, 0);
         }
 
@@ -117,9 +119,9 @@ public class ThermalAnalyzer {
     }
 
     private void updateHistory(WeatherData current) {
-        recentHistory.add(current);
+        recentHistory.addLast(current);
         if (recentHistory.size() > HISTORY_SIZE) {
-            recentHistory.remove(0);
+            recentHistory.removeFirst();
         }
     }
 
@@ -177,11 +179,12 @@ public class ThermalAnalyzer {
     }
 
     /** Resets the analyzer state, clearing history and EMA values. */
-    public void reset() {
+    public synchronized void reset() {
         recentHistory.clear();
-        fastEmaTemp = -1;
-        slowEmaTemp = -1;
-        fastEmaWind = -1;
-        slowEmaWind = -1;
+        initialized = false;
+        fastEmaTemp = 0;
+        slowEmaTemp = 0;
+        fastEmaWind = 0;
+        slowEmaWind = 0;
     }
 }

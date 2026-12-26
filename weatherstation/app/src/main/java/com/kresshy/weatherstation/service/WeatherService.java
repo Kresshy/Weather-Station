@@ -38,6 +38,10 @@ public class WeatherService extends LifecycleService {
 
     private static final String CHANNEL_ID = "WeatherServiceChannel";
     private static final int NOTIFICATION_ID = 1;
+    private static final long MIN_NOTIFICATION_UPDATE_INTERVAL_MS = 2000L;
+
+    private String lastNotificationContent;
+    private long lastNotificationUpdateMs = 0L;
 
     @Inject WeatherRepository weatherRepository;
     @Inject com.kresshy.weatherstation.bluetooth.WeatherConnectionController connectionController;
@@ -118,14 +122,23 @@ public class WeatherService extends LifecycleService {
     }
 
     /**
-     * Updates the content of the active foreground notification.
+     * Updates the content of the active foreground notification, deduplicating identical text and
+     * throttling updates to avoid Android notification rate-limiting.
      *
      * @param content The new text to display.
      */
     private void updateNotification(String content) {
-        if (notificationManager != null) {
-            notificationManager.notify(NOTIFICATION_ID, createNotification(content));
+        if (notificationManager == null || content == null) {
+            return;
         }
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (content.equals(lastNotificationContent)
+                || (now - lastNotificationUpdateMs) < MIN_NOTIFICATION_UPDATE_INTERVAL_MS) {
+            return;
+        }
+        lastNotificationContent = content;
+        lastNotificationUpdateMs = now;
+        notificationManager.notify(NOTIFICATION_ID, createNotification(content));
     }
 
     /** Creates a {@link Notification} with actions for reconnecting and stopping. */
@@ -139,12 +152,12 @@ public class WeatherService extends LifecycleService {
         Intent stopIntent = new Intent(this, WeatherService.class);
         stopIntent.setAction(ACTION_STOP);
         PendingIntent stopPendingIntent =
-                PendingIntent.getService(this, 0, stopIntent, pendingIntentFlags);
+                PendingIntent.getService(this, 1, stopIntent, pendingIntentFlags);
 
         Intent reconnectIntent = new Intent(this, WeatherService.class);
         reconnectIntent.setAction(ACTION_RECONNECT);
         PendingIntent reconnectPendingIntent =
-                PendingIntent.getService(this, 0, reconnectIntent, pendingIntentFlags);
+                PendingIntent.getService(this, 2, reconnectIntent, pendingIntentFlags);
 
         return new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setContentTitle(getString(R.string.app_name))

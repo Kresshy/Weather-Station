@@ -142,7 +142,23 @@ public class WSActivity extends AppCompatActivity {
                             }
                         });
 
-        weatherViewModel.getDiscoveryStatus().observe(this, navigationDelegate::setToolbarTitle);
+        weatherViewModel
+                .getDiscoveryStatus()
+                .observe(
+                        this,
+                        status -> {
+                            if (status != null
+                                    && !status.isEmpty()
+                                    && navigationDelegate.getNavController().getCurrentDestination()
+                                            != null
+                                    && navigationDelegate
+                                                    .getNavController()
+                                                    .getCurrentDestination()
+                                                    .getId()
+                                            == R.id.bluetoothDeviceListFragment) {
+                                navigationDelegate.setToolbarTitle(status);
+                            }
+                        });
 
         weatherViewModel
                 .getBluetoothState()

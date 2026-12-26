@@ -43,7 +43,13 @@ public class WeatherBluetoothManagerImpl implements WeatherBluetoothManager {
     private final MutableLiveData<Integer> bluetoothState =
             new MutableLiveData<>(BluetoothAdapter.STATE_OFF);
     private final MutableLiveData<BluetoothDevice> pairingRequest = new MutableLiveData<>();
-    private final java.util.Map<String, Integer> deviceRssiMap = new java.util.HashMap<>();
+    private final java.util.Map<String, Integer> deviceRssiMap =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final Object deviceListLock = new Object();
+    private final java.util.concurrent.ScheduledExecutorService scanTimeoutExecutor =
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
+    private java.util.concurrent.ScheduledFuture<?> bleScanTimeoutFuture;
+    private static final long BLE_SCAN_TIMEOUT_MS = 15000L;
 
     private boolean isRegistered = false;
 
@@ -106,11 +112,12 @@ public class WeatherBluetoothManagerImpl implements WeatherBluetoothManager {
                         discoveryStatus.setValue("Discovering...");
                     } else if (BluetoothAdapter.ACTION_DISCOVERY_FINISHED.equals(action)) {
                         Timber.d("Classic Discovery Finished");
+                        stopBleScanInternal();
+                        cancelBleScanTimeout();
                         isDiscovering.setValue(false);
                         discoveryStatus.setValue("Discovery Finished");
                     } else if (BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(action)) {
-                        BluetoothDevice device =
-                                intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+                        BluetoothDevice device = extractBluetoothDevice(intent);
                         if (device != null) {
                             Timber.d(
                                     "Bond state changed for %s: %d",
@@ -118,8 +125,7 @@ public class WeatherBluetoothManagerImpl implements WeatherBluetoothManager {
                             updateDeviceList(device);
                         }
                     } else if (BluetoothDevice.ACTION_PAIRING_REQUEST.equals(action)) {
-                        BluetoothDevice device =
-                                intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+                        BluetoothDevice device = extractBluetoothDevice(intent);
                         if (device != null) {
                             Timber.d("Pairing request received for %s", device.getAddress());
                             pairingRequest.setValue(device);
@@ -160,36 +166,70 @@ public class WeatherBluetoothManagerImpl implements WeatherBluetoothManager {
                 }
             };
 
+    private BluetoothDevice extractBluetoothDevice(Intent intent) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            return intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice.class);
+        }
+        return intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+    }
+
+    private synchronized void cancelBleScanTimeout() {
+        if (bleScanTimeoutFuture != null) {
+            bleScanTimeoutFuture.cancel(false);
+            bleScanTimeoutFuture = null;
+        }
+    }
+
+    private synchronized void scheduleBleScanTimeout() {
+        cancelBleScanTimeout();
+        bleScanTimeoutFuture =
+                scanTimeoutExecutor.schedule(
+                        () -> {
+                            Timber.d("BLE scan timeout reached; stopping discovery");
+                            stopDiscovery();
+                        },
+                        BLE_SCAN_TIMEOUT_MS,
+                        java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
+
+    private void stopBleScanInternal() {
+        if (bluetoothAdapter != null && PermissionHelper.hasScanPermission(context)) {
+            BluetoothLeScanner scanner = bluetoothAdapter.getBluetoothLeScanner();
+            if (scanner != null) {
+                scanner.stopScan(bleScanCallback);
+                Timber.d("BLE Scanning stopped");
+            }
+        }
+    }
+
     private void updateDeviceList(BluetoothDevice device) {
-        List<BluetoothDevice> current = discoveredDevices.getValue();
-        List<BluetoothDevice> newList = new ArrayList<>();
-        if (current != null) {
-            newList.addAll(current);
-        }
-
-        int index = -1;
-        for (int i = 0; i < newList.size(); i++) {
-            if (newList.get(i).getAddress().equals(device.getAddress())) {
-                index = i;
-                break;
+        synchronized (deviceListLock) {
+            List<BluetoothDevice> current = discoveredDevices.getValue();
+            List<BluetoothDevice> newList = new ArrayList<>();
+            if (current != null) {
+                newList.addAll(current);
             }
-        }
 
-        if (index != -1) {
-            BluetoothDevice existing = newList.get(index);
-            // If the existing device has a known type but the new one is UNKNOWN, keep the existing
-            // one (but maybe update the name/RSSI via other paths if needed, but for now we
-            // prioritize type)
-            if (device.getType() == BluetoothDevice.DEVICE_TYPE_UNKNOWN
-                    && existing.getType() != BluetoothDevice.DEVICE_TYPE_UNKNOWN) {
-                // Keep existing to preserve type information
-                return;
+            int index = -1;
+            for (int i = 0; i < newList.size(); i++) {
+                if (newList.get(i).getAddress().equals(device.getAddress())) {
+                    index = i;
+                    break;
+                }
             }
-            newList.set(index, device);
-        } else {
-            newList.add(device);
+
+            if (index != -1) {
+                BluetoothDevice existing = newList.get(index);
+                if (device.getType() == BluetoothDevice.DEVICE_TYPE_UNKNOWN
+                        && existing.getType() != BluetoothDevice.DEVICE_TYPE_UNKNOWN) {
+                    return;
+                }
+                newList.set(index, device);
+            } else {
+                newList.add(device);
+            }
+            discoveredDevices.postValue(newList);
         }
-        discoveredDevices.setValue(newList);
     }
 
     /**
@@ -223,7 +263,7 @@ public class WeatherBluetoothManagerImpl implements WeatherBluetoothManager {
                 // 1. Start Classic Bluetooth Discovery
                 bluetoothAdapter.startDiscovery();
 
-                // 2. Start BLE Scanning
+                // 2. Start BLE Scanning with safety timeout
                 BluetoothLeScanner scanner = bluetoothAdapter.getBluetoothLeScanner();
                 if (scanner != null) {
                     ScanSettings settings =
@@ -231,6 +271,7 @@ public class WeatherBluetoothManagerImpl implements WeatherBluetoothManager {
                                     .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
                                     .build();
                     scanner.startScan(null, settings, bleScanCallback);
+                    scheduleBleScanTimeout();
                     Timber.d("BLE Scanning started");
                 } else {
                     Timber.w("BluetoothLeScanner not available");
@@ -248,17 +289,14 @@ public class WeatherBluetoothManagerImpl implements WeatherBluetoothManager {
      */
     @Override
     public void stopDiscovery() {
+        cancelBleScanTimeout();
         if (bluetoothAdapter != null) {
             if (PermissionHelper.hasScanPermission(context)) {
                 // 1. Stop Classic Bluetooth Discovery
                 bluetoothAdapter.cancelDiscovery();
 
                 // 2. Stop BLE Scanning
-                BluetoothLeScanner scanner = bluetoothAdapter.getBluetoothLeScanner();
-                if (scanner != null) {
-                    scanner.stopScan(bleScanCallback);
-                    Timber.d("BLE Scanning stopped");
-                }
+                stopBleScanInternal();
             }
             isDiscovering.postValue(false);
             discoveryStatus.postValue("Discovery Finished");

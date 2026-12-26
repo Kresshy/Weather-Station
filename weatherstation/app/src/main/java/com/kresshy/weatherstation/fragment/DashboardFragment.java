@@ -114,9 +114,13 @@ public class DashboardFragment extends Fragment {
             getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         }
 
-        windowIntervalSeconds =
-                Integer.parseInt(
-                        sharedPreferences.getString(SettingsFragment.KEY_PREF_INTERVAL, "300"));
+        try {
+            windowIntervalSeconds =
+                    Integer.parseInt(
+                            sharedPreferences.getString(SettingsFragment.KEY_PREF_INTERVAL, "300"));
+        } catch (NumberFormatException e) {
+            windowIntervalSeconds = 300;
+        }
 
         setupCharts();
         populateChartsFromHistory();
@@ -129,8 +133,10 @@ public class DashboardFragment extends Fragment {
                         state -> {
                             if (state == null) return;
 
-                            // 1. Update sensor readings and charts
-                            if (state.getLatestData() != null) {
+                            // 1. Update sensor readings and charts only when a new reading arrives
+                            if (state.getLatestData() != null
+                                    && state.getLatestData() != previousData) {
+                                previousData = state.getLatestData();
                                 updateSensorUI(state);
                             }
 
@@ -253,6 +259,7 @@ public class DashboardFragment extends Fragment {
 
             // Set current values to latest in history
             WeatherData latest = history.get(history.size() - 1);
+            previousData = latest;
             binding.currentWindText.setText(
                     String.format(Locale.getDefault(), "%.2f m/s", latest.getWindSpeed()));
             binding.currentTempText.setText(
@@ -387,15 +394,10 @@ public class DashboardFragment extends Fragment {
         float nextX = (timestamp - firstTimestamp) / 1000f;
         set.addEntry(new Entry(nextX, value));
 
-        // Synchronize with repository's pruning
-        List<WeatherData> history = weatherViewModel.getHistoricalWeatherData();
-        if (history != null && !history.isEmpty()) {
-            // Remove entries from the UI set that are no longer in the repository history
-            while (set.getEntryCount() > 0
-                    && set.getEntryForIndex(0).getX()
-                            < (history.get(0).getTimestamp().getTime() - firstTimestamp) / 1000f) {
-                set.removeEntry(0);
-            }
+        // O(1) sliding-window pruning without copying repository history on the main thread
+        float minVisibleX = nextX - windowIntervalSeconds;
+        while (set.getEntryCount() > 0 && set.getEntryForIndex(0).getX() < minVisibleX) {
+            set.removeEntry(0);
         }
 
         chart.getData().notifyDataChanged();
@@ -404,7 +406,7 @@ public class DashboardFragment extends Fragment {
         // Right-to-Left Filling: Ensure the latest data point is always at the right edge.
         // The window is always 'windowIntervalSeconds' wide, starting from the latest point.
         chart.getXAxis().setAxisMaximum(nextX);
-        chart.getXAxis().setAxisMinimum(nextX - windowIntervalSeconds);
+        chart.getXAxis().setAxisMinimum(minVisibleX);
 
         // Let the Y-axis auto-scale if data goes below the initial anchor point
         if (value < chart.getAxisLeft().getAxisMinimum()) {
@@ -422,6 +424,7 @@ public class DashboardFragment extends Fragment {
     @Override
     public void onDestroyView() {
         super.onDestroyView();
+        previousData = null;
         binding = null;
     }
 
