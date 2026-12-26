@@ -51,4 +51,60 @@ public class BleConnectionTest {
         assertEquals(ConnectionState.stopped, bleConnection.getState());
         verify(listener).onConnectionStateChange(ConnectionState.stopped);
     }
+
+    @Test
+    public void staleGattDisconnect_doesNotClobberActiveConnection() throws Exception {
+        bleConnection.start(listener);
+
+        android.bluetooth.BluetoothGatt activeGatt = mock(android.bluetooth.BluetoothGatt.class);
+        android.bluetooth.BluetoothGatt staleGatt = mock(android.bluetooth.BluetoothGatt.class);
+        BluetoothDevice dev = mock(BluetoothDevice.class);
+        when(dev.getAddress()).thenReturn("AA:BB:CC:DD:EE:FF");
+        when(staleGatt.getDevice()).thenReturn(dev);
+
+        java.lang.reflect.Field gattField = BleConnection.class.getDeclaredField("bluetoothGatt");
+        gattField.setAccessible(true);
+        gattField.set(bleConnection, activeGatt);
+
+        java.lang.reflect.Field stateField = BleConnection.class.getDeclaredField("state");
+        stateField.setAccessible(true);
+        stateField.set(bleConnection, ConnectionState.connected);
+
+        java.lang.reflect.Field cbField = BleConnection.class.getDeclaredField("gattCallback");
+        cbField.setAccessible(true);
+        android.bluetooth.BluetoothGattCallback cb =
+                (android.bluetooth.BluetoothGattCallback) cbField.get(bleConnection);
+
+        cb.onConnectionStateChange(
+                staleGatt,
+                android.bluetooth.BluetoothGatt.GATT_SUCCESS,
+                android.bluetooth.BluetoothProfile.STATE_DISCONNECTED);
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+
+        assertEquals(ConnectionState.connected, bleConnection.getState());
+    }
+
+    @Test
+    public void failedServiceDiscovery_transitionsToDisconnected() throws Exception {
+        bleConnection.start(listener);
+        android.bluetooth.BluetoothGatt gatt = mock(android.bluetooth.BluetoothGatt.class);
+
+        java.lang.reflect.Field gattField = BleConnection.class.getDeclaredField("bluetoothGatt");
+        gattField.setAccessible(true);
+        gattField.set(bleConnection, gatt);
+
+        java.lang.reflect.Field stateField = BleConnection.class.getDeclaredField("state");
+        stateField.setAccessible(true);
+        stateField.set(bleConnection, ConnectionState.connecting);
+
+        java.lang.reflect.Field cbField = BleConnection.class.getDeclaredField("gattCallback");
+        cbField.setAccessible(true);
+        android.bluetooth.BluetoothGattCallback cb =
+                (android.bluetooth.BluetoothGattCallback) cbField.get(bleConnection);
+
+        cb.onServicesDiscovered(gatt, android.bluetooth.BluetoothGatt.GATT_FAILURE);
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+
+        assertEquals(ConnectionState.disconnected, bleConnection.getState());
+    }
 }

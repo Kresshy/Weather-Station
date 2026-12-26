@@ -14,6 +14,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  firmware-tests:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Compile and run Arduino firmware unit tests
+      run: |
+        g++ -std=c++17 -Wall -Wextra -Werror -Iarduino/tests/mocks arduino/tests/weatherstation_test.cpp -o /tmp/weatherstation_test
+        /tmp/weatherstation_test
+
   build:
     runs-on: ubuntu-latest
     defaults:
