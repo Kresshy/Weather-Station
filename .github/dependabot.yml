@@ -1,0 +1,24 @@
+version: 2
+updates:
+  - package-ecosystem: "gradle"
+    directory: "/weatherstation"
+    schedule:
+      interval: "monthly"
+    groups:
+      androidx:
+        patterns: ["androidx.*", "com.google.android.material:*"]
+      test-libraries:
+        patterns: ["junit:*", "org.mockito:*", "org.robolectric:*", "androidx.test*"]
+    ignore:
+      # Navigation 2.10+ requires minSdk 24; the app supports API 23. Remove once minSdk is raised.
+      - dependency-name: "androidx.navigation:*"
+        versions: [">= 2.10.0"]
+      # 3.2.0 removes ValueFormatter and 4.x is a Kotlin rewrite: upgrade as a planned task.
+      - dependency-name: "com.github.PhilJay:MPAndroidChart"
+      # Forced deliberately in app/build.gradle; changing it affects every AndroidX library.
+      - dependency-name: "org.jetbrains.kotlin:kotlin-stdlib"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"

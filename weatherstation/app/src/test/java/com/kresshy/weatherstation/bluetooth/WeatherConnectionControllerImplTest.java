@@ -93,4 +93,21 @@ public class WeatherConnectionControllerImplTest {
         controller.stopConnection();
         verify(connectionManager).stopConnection();
     }
+
+    @Test
+    public void initialDisconnectedAfterStart_doesNotEmitErrorUiState() {
+        com.kresshy.weatherstation.connection.HardwareEventListener capturedListener =
+                mock(com.kresshy.weatherstation.connection.HardwareEventListener.class);
+        controller.setHardwareEventListener(capturedListener);
+
+        org.mockito.ArgumentCaptor<com.kresshy.weatherstation.connection.HardwareEventListener>
+                listenerCaptor =
+                        org.mockito.ArgumentCaptor.forClass(
+                                com.kresshy.weatherstation.connection.HardwareEventListener.class);
+        verify(connectionManager).setListener(listenerCaptor.capture());
+
+        listenerCaptor.getValue().onConnectionStateChange(ConnectionState.disconnected);
+
+        assertEquals(null, controller.getUiState().getValue());
+    }
 }

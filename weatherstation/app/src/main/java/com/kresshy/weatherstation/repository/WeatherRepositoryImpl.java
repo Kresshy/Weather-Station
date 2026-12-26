@@ -17,7 +17,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext;
 
 import timber.log.Timber;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 
 import javax.inject.Inject;
@@ -48,13 +50,19 @@ public class WeatherRepositoryImpl implements WeatherRepository, HardwareEventLi
     private final MutableLiveData<Double> windTrend = new MutableLiveData<>(0.0);
     private final MutableLiveData<Integer> thermalScore = new MutableLiveData<>(0);
     private final MutableLiveData<Boolean> launchDetectorEnabled = new MutableLiveData<>(false);
-    private final List<WeatherData> historicalData = new ArrayList<>();
+    private final Deque<WeatherData> historicalData = new ArrayDeque<>();
     private long windowIntervalMillis = 300000; // Default 5 minutes
 
     private final SharedPreferences.OnSharedPreferenceChangeListener preferenceChangeListener;
 
     private static final double MAX_TEMP_JUMP = 10.0; // Max physically possible jump in deg/sec
+    private static final double MIN_VALID_TEMP = -50.0;
+    private static final double MAX_VALID_TEMP = 84.5; // DS18B20 power-on reset error is 85.0C
+    private static final long OUTLIER_REANCHOR_WINDOW_MS = 60_000L;
+    private static final int CONSECUTIVE_OUTLIER_REANCHOR_COUNT = 3;
+    private final Object outlierLock = new Object();
     private WeatherData lastSaneData = null;
+    private int consecutiveOutliers = 0;
 
     /**
      * Initializes the WeatherRepository implementation. Connects to the hardware controller, loads
@@ -106,7 +114,8 @@ public class WeatherRepositoryImpl implements WeatherRepository, HardwareEventLi
                 parseDoubleSafe(
                         sharedPreferences.getString(PREF_LAUNCH_DETECTOR_SENSITIVITY, "1.0"), 1.0);
 
-        long intervalSeconds = Long.parseLong(sharedPreferences.getString("pref_interval", "300"));
+        long intervalSeconds =
+                parseLongSafe(sharedPreferences.getString("pref_interval", "300"), 300L);
         windowIntervalMillis = intervalSeconds * 1000;
 
         thermalAnalyzer.setEnabled(enabled);
@@ -121,6 +130,16 @@ public class WeatherRepositoryImpl implements WeatherRepository, HardwareEventLi
         Timber.d(
                 "Loaded Settings - enabled: %b, sensitivity: %.1f, window: %dms",
                 enabled, sensitivity, windowIntervalMillis);
+    }
+
+    private long parseLongSafe(String value, long defaultValue) {
+        if (value == null) return defaultValue;
+        try {
+            return Long.parseLong(value.trim());
+        } catch (NumberFormatException e) {
+            Timber.w("Failed to parse long: %s, using default: %d", value, defaultValue);
+            return defaultValue;
+        }
     }
 
     @VisibleForTesting
@@ -250,27 +269,49 @@ public class WeatherRepositoryImpl implements WeatherRepository, HardwareEventLi
 
         if (weatherData != null) {
             // --- Layer 2 Outlier Rejection ---
-            // Air temperature doesn't jump 10 degrees in a second. Discard glitches.
-            if (lastSaneData != null) {
-                double tempDelta =
-                        Math.abs(weatherData.getTemperature() - lastSaneData.getTemperature());
-                if (tempDelta > MAX_TEMP_JUMP) {
-                    Timber.w("OUTLIER DETECTED: Discarding temp jump of %.2f", tempDelta);
-                    return; // Reject this glitchy reading
-                }
+            double temp = weatherData.getTemperature();
+            if (Double.isNaN(temp)
+                    || Double.isInfinite(temp)
+                    || temp < MIN_VALID_TEMP
+                    || temp > MAX_VALID_TEMP) {
+                Timber.w("SENSOR ERROR DETECTED: Discarding out-of-range temp %.2f", temp);
+                return;
             }
-            lastSaneData = weatherData;
+
+            long dataTime = weatherData.getTimestamp().getTime();
+            synchronized (outlierLock) {
+                if (lastSaneData != null) {
+                    double tempDelta = Math.abs(temp - lastSaneData.getTemperature());
+                    long elapsedMs = Math.abs(dataTime - lastSaneData.getTimestamp().getTime());
+                    if (tempDelta > MAX_TEMP_JUMP && elapsedMs < OUTLIER_REANCHOR_WINDOW_MS) {
+                        consecutiveOutliers++;
+                        if (consecutiveOutliers < CONSECUTIVE_OUTLIER_REANCHOR_COUNT) {
+                            Timber.w(
+                                    "OUTLIER DETECTED (%d/%d): Discarding temp jump of %.2f",
+                                    consecutiveOutliers,
+                                    CONSECUTIVE_OUTLIER_REANCHOR_COUNT,
+                                    tempDelta);
+                            return;
+                        }
+                        Timber.i(
+                                "Re-anchoring temperature after %d consecutive shifted readings:"
+                                        + " %.2f",
+                                consecutiveOutliers, temp);
+                    }
+                }
+                lastSaneData = weatherData;
+                consecutiveOutliers = 0;
+            }
 
             // Track historical data for chart persistence
-            long dataTime = weatherData.getTimestamp().getTime();
             synchronized (historicalData) {
-                historicalData.add(weatherData);
+                historicalData.addLast(weatherData);
 
                 // Prune data older than the window relative to the new data point
                 while (!historicalData.isEmpty()
-                        && (dataTime - historicalData.get(0).getTimestamp().getTime()
+                        && (dataTime - historicalData.peekFirst().getTimestamp().getTime()
                                 > windowIntervalMillis)) {
-                    historicalData.remove(0);
+                    historicalData.removeFirst();
                 }
             }
 

@@ -71,7 +71,7 @@ public class WSActivity extends AppCompatActivity {
                                                 R.string.permissions_required,
                                                 Snackbar.LENGTH_INDEFINITE)
                                         .setAction(
-                                                "ALLOW",
+                                                R.string.allow_action,
                                                 v -> permissionDelegate.requestPermissions())
                                         .show();
                             }
@@ -104,8 +104,7 @@ public class WSActivity extends AppCompatActivity {
                             String deviceName =
                                     weatherViewModel.getConnectedDeviceName().getValue();
                             if (deviceName != null
-                                    && (destination.getId() == R.id.dashboardFragment
-                                            || destination.getId() == R.id.graphViewFragment)) {
+                                    && destination.getId() == R.id.dashboardFragment) {
                                 navigationDelegate.setToolbarTitle(deviceName);
                             }
                         });
@@ -143,7 +142,23 @@ public class WSActivity extends AppCompatActivity {
                             }
                         });
 
-        weatherViewModel.getDiscoveryStatus().observe(this, navigationDelegate::setToolbarTitle);
+        weatherViewModel
+                .getDiscoveryStatus()
+                .observe(
+                        this,
+                        status -> {
+                            if (status != null
+                                    && !status.isEmpty()
+                                    && navigationDelegate.getNavController().getCurrentDestination()
+                                            != null
+                                    && navigationDelegate
+                                                    .getNavController()
+                                                    .getCurrentDestination()
+                                                    .getId()
+                                            == R.id.bluetoothDeviceListFragment) {
+                                navigationDelegate.setToolbarTitle(status);
+                            }
+                        });
 
         weatherViewModel
                 .getBluetoothState()

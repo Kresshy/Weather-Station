@@ -10,7 +10,11 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -65,6 +69,19 @@ public class LogManagerFragment extends Fragment {
         binding.btnShare.setOnClickListener(v -> shareSelectedLogs());
         binding.btnDelete.setOnClickListener(v -> confirmDeleteLogs());
 
+        int baseBarBottomPadding = binding.logActionBar.getPaddingBottom();
+        ViewCompat.setOnApplyWindowInsetsListener(
+                binding.logActionBar,
+                (v, insets) -> {
+                    Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+                    v.setPadding(
+                            v.getPaddingLeft(),
+                            v.getPaddingTop(),
+                            v.getPaddingRight(),
+                            baseBarBottomPadding + bars.bottom);
+                    return insets;
+                });
+
         loadLogFiles();
     }
 
@@ -82,18 +99,15 @@ public class LogManagerFragment extends Fragment {
         }
         adapter.notifyDataSetChanged();
 
-        if (logFiles.isEmpty()) {
-            Toast.makeText(requireContext(), R.string.no_logs_found, Toast.LENGTH_SHORT).show();
-        }
+        boolean isEmpty = logFiles.isEmpty();
+        binding.emptyLogsView.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
+        binding.recyclerView.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
     }
 
     /** Prepares and launches the Android Share Sheet for selected log files. */
     private void shareSelectedLogs() {
         if (selectedFiles.isEmpty()) {
-            Toast.makeText(
-                            requireContext(),
-                            "Please select at least one log file",
-                            Toast.LENGTH_SHORT)
+            Toast.makeText(requireContext(), R.string.select_log_file_prompt, Toast.LENGTH_SHORT)
                     .show();
             return;
         }
@@ -154,8 +168,13 @@ public class LogManagerFragment extends Fragment {
         @Override
         public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
             File file = logFiles.get(position);
+            boolean isSelected = selectedFiles.contains(file);
             holder.binding.fileName.setText(file.getName());
-            holder.binding.checkBox.setChecked(selectedFiles.contains(file));
+            holder.binding.checkBox.setChecked(isSelected);
+            holder.binding.logRowContainer.setBackgroundColor(
+                    ContextCompat.getColor(
+                            requireContext(),
+                            isSelected ? R.color.selectedRowBg : R.color.surfaceBackground));
 
             holder.itemView.setOnClickListener(
                     v -> {

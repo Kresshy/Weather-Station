@@ -160,4 +160,14 @@ public class ThermalAnalyzerTest {
                 "High sensitivity score should be 130% of normal",
                 Math.min(100, (int) (normalScore * 1.3)), highResult.score);
     }
+
+    @Test
+    public void analyze_doesNotResetAtMinusOneCelsius() {
+        analyzer.analyze(new WeatherData(2.0, -1.0));
+        ThermalAnalyzer.AnalysisResult result = analyzer.analyze(new WeatherData(2.0, -0.5));
+
+        assertTrue(
+                "EMA initialized at -1.0C should compute positive trend on next reading",
+                result.tempTrend > 0);
+    }
 }

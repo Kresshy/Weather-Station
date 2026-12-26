@@ -10,6 +10,7 @@ import android.view.WindowManager;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 
@@ -48,7 +49,6 @@ public class DashboardFragment extends Fragment {
     private WeatherData previousData;
     private WeatherViewModel weatherViewModel;
     private FragmentDashboardBinding binding;
-    private com.google.android.material.snackbar.Snackbar loadingSnackbar;
 
     private LineDataSet windSpeedSet;
     private LineDataSet temperatureSet;
@@ -114,9 +114,13 @@ public class DashboardFragment extends Fragment {
             getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         }
 
-        windowIntervalSeconds =
-                Integer.parseInt(
-                        sharedPreferences.getString(SettingsFragment.KEY_PREF_INTERVAL, "300"));
+        try {
+            windowIntervalSeconds =
+                    Integer.parseInt(
+                            sharedPreferences.getString(SettingsFragment.KEY_PREF_INTERVAL, "300"));
+        } catch (NumberFormatException e) {
+            windowIntervalSeconds = 300;
+        }
 
         setupCharts();
         populateChartsFromHistory();
@@ -129,18 +133,25 @@ public class DashboardFragment extends Fragment {
                         state -> {
                             if (state == null) return;
 
-                            // 1. Update sensor readings and charts
-                            if (state.getLatestData() != null) {
+                            // 1. Update sensor readings and charts only when a new reading arrives
+                            if (state.getLatestData() != null
+                                    && state.getLatestData() != previousData) {
+                                previousData = state.getLatestData();
                                 updateSensorUI(state);
                             }
 
                             // 2. Update launch detector status
+                            WeatherRepository.LaunchDecision decision = state.getLaunchDecision();
+                            int contentColor = getDecisionContentColor(decision);
                             binding.launchStatusCard.setVisibility(
                                     state.isLaunchDetectorEnabled() ? View.VISIBLE : View.GONE);
                             binding.launchStatusCard.setCardBackgroundColor(
-                                    getDecisionColor(state.getLaunchDecision()));
-                            binding.launchStatusText.setText(
-                                    getDecisionText(state.getLaunchDecision()));
+                                    getDecisionColor(decision));
+                            binding.launchStatusText.setText(getDecisionText(decision));
+                            binding.launchStatusText.setTextColor(contentColor);
+                            binding.thermalScoreProgress.setIndicatorColor(contentColor);
+                            binding.thermalScoreProgress.setTrackColor(
+                                    getDecisionTrackColor(decision));
                             binding.thermalScoreProgress.setProgress(state.getThermalScore());
 
                             // 3. Update device name in toolbar
@@ -149,72 +160,33 @@ public class DashboardFragment extends Fragment {
                                         .setToolbarTitle(state.getConnectedDeviceName());
                             }
                         });
-
-        // Still observe UI status (LOADING/ERROR) separately as it drives Snackbars
-        weatherViewModel
-                .getUiState()
-                .observe(
-                        getViewLifecycleOwner(),
-                        resource -> {
-                            if (resource == null) return;
-                            switch (resource.status) {
-                                case LOADING:
-                                    if (loadingSnackbar == null) {
-                                        loadingSnackbar =
-                                                com.google.android.material.snackbar.Snackbar.make(
-                                                        binding.getRoot(),
-                                                        R.string.connecting_message,
-                                                        com.google.android.material.snackbar
-                                                                .Snackbar.LENGTH_INDEFINITE);
-                                    }
-                                    loadingSnackbar.show();
-                                    break;
-                                case SUCCESS:
-                                    if (loadingSnackbar != null) loadingSnackbar.dismiss();
-                                    if (androidx.navigation.fragment.NavHostFragment
-                                                            .findNavController(this)
-                                                            .getCurrentDestination()
-                                                    != null
-                                            && androidx.navigation.fragment.NavHostFragment
-                                                            .findNavController(this)
-                                                            .getCurrentDestination()
-                                                            .getId()
-                                                    == R.id.bluetoothDeviceListFragment) {
-                                        androidx.navigation.fragment.NavHostFragment
-                                                .findNavController(this)
-                                                .navigate(R.id.dashboardFragment);
-                                    }
-                                    break;
-                                case ERROR:
-                                    if (loadingSnackbar != null) loadingSnackbar.dismiss();
-                                    com.google.android.material.snackbar.Snackbar.make(
-                                                    binding.getRoot(),
-                                                    getString(
-                                                            R.string.error_prefix,
-                                                            resource.message),
-                                                    com.google.android.material.snackbar.Snackbar
-                                                            .LENGTH_LONG)
-                                            .setAction(
-                                                    R.string.retry_action,
-                                                    v -> weatherViewModel.startDiscovery()) // Use
-                                            // appropriate retry
-                                            .show();
-                                    break;
-                            }
-                        });
     }
 
     private int getDecisionColor(WeatherRepository.LaunchDecision decision) {
         switch (decision) {
             case LAUNCH:
-                return Color.parseColor("#4CAF50"); // Material Green
+                return ContextCompat.getColor(requireContext(), R.color.launchGreen);
             case POTENTIAL:
-                return Color.parseColor("#FFC107"); // Material Amber
+                return ContextCompat.getColor(requireContext(), R.color.launchAmber);
             case POOR:
-                return Color.parseColor("#F44336"); // Material Red
+                return ContextCompat.getColor(requireContext(), R.color.launchRed);
             default:
-                return Color.GRAY;
+                return ContextCompat.getColor(requireContext(), R.color.launchAnalyzing);
         }
+    }
+
+    private int getDecisionContentColor(WeatherRepository.LaunchDecision decision) {
+        if (decision == WeatherRepository.LaunchDecision.POTENTIAL) {
+            return ContextCompat.getColor(requireContext(), R.color.launchOnLight);
+        }
+        return ContextCompat.getColor(requireContext(), R.color.launchOnDark);
+    }
+
+    private int getDecisionTrackColor(WeatherRepository.LaunchDecision decision) {
+        if (decision == WeatherRepository.LaunchDecision.POTENTIAL) {
+            return ContextCompat.getColor(requireContext(), R.color.launchTrackOnLight);
+        }
+        return ContextCompat.getColor(requireContext(), R.color.launchTrackOnDark);
     }
 
     private String getDecisionText(WeatherRepository.LaunchDecision decision) {
@@ -232,8 +204,14 @@ public class DashboardFragment extends Fragment {
 
     /** Initializes the charts with empty data sets and styling. */
     private void setupCharts() {
-        windSpeedSet = createSet("Wind Speed", Color.BLUE);
-        temperatureSet = createSet("Temperature", Color.RED);
+        windSpeedSet =
+                createSet(
+                        "Wind Speed",
+                        ContextCompat.getColor(requireContext(), R.color.windPrimary));
+        temperatureSet =
+                createSet(
+                        "Temperature",
+                        ContextCompat.getColor(requireContext(), R.color.tempPrimary));
 
         configureChart(binding.windSpeedChart, windSpeedSet, "Wind Speed (m/s)");
         configureChart(binding.temperatureChart, temperatureSet, "Temperature (°C)");
@@ -281,6 +259,7 @@ public class DashboardFragment extends Fragment {
 
             // Set current values to latest in history
             WeatherData latest = history.get(history.size() - 1);
+            previousData = latest;
             binding.currentWindText.setText(
                     String.format(Locale.getDefault(), "%.2f m/s", latest.getWindSpeed()));
             binding.currentTempText.setText(
@@ -303,8 +282,11 @@ public class DashboardFragment extends Fragment {
 
     /** Configures general styling and axes for a LineChart. */
     private void configureChart(LineChart chart, LineDataSet set, String description) {
+        int axisTextColor = ContextCompat.getColor(requireContext(), R.color.textSecondary);
+        int gridColor = ContextCompat.getColor(requireContext(), R.color.dividerSubtle);
+
         chart.getDescription().setText(description);
-        chart.getDescription().setTextColor(Color.WHITE);
+        chart.getDescription().setTextColor(axisTextColor);
         chart.setTouchEnabled(true);
         chart.setDragEnabled(true);
         chart.setScaleEnabled(true);
@@ -312,11 +294,11 @@ public class DashboardFragment extends Fragment {
         chart.setBackgroundColor(Color.TRANSPARENT);
 
         LineData data = new LineData(set);
-        data.setValueTextColor(Color.WHITE);
+        data.setValueTextColor(axisTextColor);
         chart.setData(data);
 
         XAxis xAxis = chart.getXAxis();
-        xAxis.setTextColor(Color.GRAY);
+        xAxis.setTextColor(axisTextColor);
         xAxis.setDrawGridLines(false);
         xAxis.setAvoidFirstLastClipping(true);
         xAxis.setEnabled(true);
@@ -334,9 +316,10 @@ public class DashboardFragment extends Fragment {
                     }
                 });
 
-        chart.getAxisLeft().setTextColor(Color.GRAY);
+        chart.getAxisLeft().setTextColor(axisTextColor);
+        chart.getAxisLeft().setGridColor(gridColor);
         chart.getAxisRight().setEnabled(false);
-        chart.getLegend().setTextColor(Color.GRAY);
+        chart.getLegend().setTextColor(axisTextColor);
     }
 
     private LineDataSet createSet(String label, int color) {
@@ -411,15 +394,10 @@ public class DashboardFragment extends Fragment {
         float nextX = (timestamp - firstTimestamp) / 1000f;
         set.addEntry(new Entry(nextX, value));
 
-        // Synchronize with repository's pruning
-        List<WeatherData> history = weatherViewModel.getHistoricalWeatherData();
-        if (history != null && !history.isEmpty()) {
-            // Remove entries from the UI set that are no longer in the repository history
-            while (set.getEntryCount() > 0
-                    && set.getEntryForIndex(0).getX()
-                            < (history.get(0).getTimestamp().getTime() - firstTimestamp) / 1000f) {
-                set.removeEntry(0);
-            }
+        // O(1) sliding-window pruning without copying repository history on the main thread
+        float minVisibleX = nextX - windowIntervalSeconds;
+        while (set.getEntryCount() > 0 && set.getEntryForIndex(0).getX() < minVisibleX) {
+            set.removeEntry(0);
         }
 
         chart.getData().notifyDataChanged();
@@ -428,7 +406,7 @@ public class DashboardFragment extends Fragment {
         // Right-to-Left Filling: Ensure the latest data point is always at the right edge.
         // The window is always 'windowIntervalSeconds' wide, starting from the latest point.
         chart.getXAxis().setAxisMaximum(nextX);
-        chart.getXAxis().setAxisMinimum(nextX - windowIntervalSeconds);
+        chart.getXAxis().setAxisMinimum(minVisibleX);
 
         // Let the Y-axis auto-scale if data goes below the initial anchor point
         if (value < chart.getAxisLeft().getAxisMinimum()) {
@@ -446,6 +424,7 @@ public class DashboardFragment extends Fragment {
     @Override
     public void onDestroyView() {
         super.onDestroyView();
+        previousData = null;
         binding = null;
     }
 

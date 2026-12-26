@@ -58,7 +58,6 @@ public class NavigationDelegate {
         appBarConfiguration =
                 new AppBarConfiguration.Builder(
                                 R.id.dashboardFragment,
-                                R.id.graphViewFragment,
                                 R.id.bluetoothDeviceListFragment,
                                 R.id.settingsFragment)
                         .setOpenableLayout(binding.drawerLayout)

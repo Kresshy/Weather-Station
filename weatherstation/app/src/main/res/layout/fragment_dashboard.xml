@@ -3,54 +3,69 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/surfaceBackground"
     android:orientation="vertical"
-    android:padding="8dp"
+    android:paddingStart="8dp"
+    android:paddingTop="6dp"
+    android:paddingEnd="8dp"
+    android:paddingBottom="4dp"
     tools:context="com.kresshy.weatherstation.fragment.DashboardFragment">
 
-    <!-- Slimmer Launch Decision Panel -->
+    <!-- Compact Single-Line Launch Decision Banner -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/launchStatusCard"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp"
-        app:cardBackgroundColor="@android:color/darker_gray"
-        app:cardCornerRadius="4dp"
-        app:cardElevation="2dp">
+        android:layout_marginBottom="4dp"
+        app:cardBackgroundColor="@color/launchAnalyzing"
+        app:cardCornerRadius="6dp"
+        app:cardElevation="1dp"
+        app:strokeWidth="0dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:padding="8dp">
+            android:paddingStart="10dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="8dp">
 
             <TextView
                 android:id="@+id/launchStatusText"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:ellipsize="end"
+                android:gravity="start|center_vertical"
+                android:maxLines="1"
                 android:text="@string/launch_status_analyzing"
-                android:textColor="@android:color/white"
-                android:textSize="20sp"
-                android:textStyle="bold"
-                android:gravity="center" />
+                android:textColor="@color/launchOnDark"
+                android:textSize="18sp"
+                android:textStyle="bold" />
 
             <com.google.android.material.progressindicator.LinearProgressIndicator
                 android:id="@+id/thermalScoreProgress"
-                android:layout_width="150dp"
+                android:layout_width="104dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
+                android:layout_marginStart="12dp"
                 android:max="100"
-                app:indicatorColor="@android:color/white"
-                app:trackColor="#40FFFFFF"
-                app:trackThickness="6dp" />
+                app:indicatorColor="@color/launchOnDark"
+                app:trackColor="@color/launchTrackOnDark"
+                app:trackCornerRadius="4dp"
+                app:trackThickness="7dp" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
+    <!-- High-Contrast Flat Status Row -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
+        android:paddingStart="2dp"
+        android:paddingTop="2dp"
+        android:paddingEnd="2dp"
         android:paddingBottom="4dp">
 
         <TextView
@@ -58,28 +73,34 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:gravity="start"
             android:text="@string/rssi_na"
-            android:textColor="@android:color/darker_gray"
-            android:textSize="12sp"
-            android:gravity="start" />
+            android:textColor="@color/textSecondary"
+            android:textSize="13sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/lastUpdatedText"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:gravity="end"
             android:text="@string/last_updated_never"
-            android:textColor="@android:color/darker_gray"
-            android:textSize="12sp"
-            android:gravity="end" />
+            android:textColor="@color/textSecondary"
+            android:textSize="13sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Wind Speed Chart with Floating Values -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/dividerSubtle" />
+
+    <!-- Wind Speed Chart (Full-Bleed, Transparent Floating Readout) -->
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
-        android:layout_marginBottom="8dp">
+        android:layout_weight="1">
 
         <com.github.mikephil.charting.charts.LineChart
             android:id="@+id/windSpeedChart"
@@ -90,17 +111,22 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="top|end"
-            android:orientation="vertical"
-            android:padding="8dp"
+            android:layout_margin="6dp"
             android:background="@android:color/transparent"
-            android:layout_margin="8dp">
+            android:gravity="end"
+            android:orientation="vertical"
+            android:padding="4dp">
 
             <TextView
                 android:id="@+id/currentWindText"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="0.0 m/s"
-                android:textColor="#2196F3"
+                android:shadowColor="#FFFFFF"
+                android:shadowDx="0"
+                android:shadowDy="0"
+                android:shadowRadius="3"
+                android:text="@string/default_wind_value"
+                android:textColor="@color/windPrimary"
                 android:textSize="24sp"
                 android:textStyle="bold" />
 
@@ -108,13 +134,23 @@
                 android:id="@+id/windTrendText"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:shadowColor="#FFFFFF"
+                android:shadowDx="0"
+                android:shadowDy="0"
+                android:shadowRadius="3"
                 android:text="@string/wind_trend_format"
-                android:textColor="#2196F3"
-                android:textSize="14sp" />
+                android:textColor="@color/windTrend"
+                android:textSize="14sp"
+                android:textStyle="bold" />
         </LinearLayout>
     </FrameLayout>
 
-    <!-- Temperature Chart with Floating Values -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/dividerHairline" />
+
+    <!-- Temperature Chart (Full-Bleed, Transparent Floating Readout) -->
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -129,17 +165,22 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="top|end"
-            android:orientation="vertical"
-            android:padding="8dp"
+            android:layout_margin="6dp"
             android:background="@android:color/transparent"
-            android:layout_margin="8dp">
+            android:gravity="end"
+            android:orientation="vertical"
+            android:padding="4dp">
 
             <TextView
                 android:id="@+id/currentTempText"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="0.0°C"
-                android:textColor="#F44336"
+                android:shadowColor="#FFFFFF"
+                android:shadowDx="0"
+                android:shadowDy="0"
+                android:shadowRadius="3"
+                android:text="@string/default_temp_value"
+                android:textColor="@color/tempPrimary"
                 android:textSize="24sp"
                 android:textStyle="bold" />
 
@@ -147,9 +188,14 @@
                 android:id="@+id/tempTrendText"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:shadowColor="#FFFFFF"
+                android:shadowDx="0"
+                android:shadowDy="0"
+                android:shadowRadius="3"
                 android:text="@string/temp_trend_format"
-                android:textColor="#F44336"
-                android:textSize="14sp" />
+                android:textColor="@color/tempTrend"
+                android:textSize="14sp"
+                android:textStyle="bold" />
         </LinearLayout>
     </FrameLayout>
 

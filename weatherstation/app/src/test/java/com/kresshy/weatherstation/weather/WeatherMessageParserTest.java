@@ -133,4 +133,11 @@ public class WeatherMessageParserTest {
         assertEquals(5.5, result.getWindSpeed(), 0.001);
         assertEquals(22.2, result.getTemperature(), 0.001);
     }
+
+    @Test
+    public void parse_nonNumericGarbage_returnsNull() {
+        assertNull(parser.parse("AT OK"));
+        assertNull(parser.parse("ERROR TIMEOUT"));
+        assertNull(parser.parse("WS_invalid junk_end"));
+    }
 }

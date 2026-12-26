@@ -52,7 +52,7 @@ To ensure stable charts and reliable thermal analysis across various hardware ge
 ## 📥 Getting Started
 
 ### 1. Arduino Setup
-Flash the definitive firmware located at **`arduino/weatherstation.ino`**.
+Flash the definitive firmware located at **`arduino/weatherstation/weatherstation.ino`**.
 - **Dependencies**: `OneWire`, `ArduinoJson` (v5.x).
 - **Baud Rate**: 9600 baud.
 

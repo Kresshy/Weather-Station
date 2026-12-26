@@ -4,6 +4,7 @@ import android.os.Parcelable;
 
 import timber.log.Timber;
 
+import java.util.Locale;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -16,7 +17,7 @@ import javax.inject.Inject;
  * thermal pulses.
  */
 public class SimulatorConnection implements Connection {
-    private ConnectionState state = ConnectionState.stopped;
+    private volatile ConnectionState state = ConnectionState.stopped;
     private ScheduledExecutorService executor;
     private final java.util.Random random;
     private HardwareEventListener listener;
@@ -59,29 +60,39 @@ public class SimulatorConnection implements Connection {
      * @param listener The listener to receive connection and data events.
      */
     @Override
-    public void connect(Parcelable device, HardwareEventListener listener) {
+    public synchronized void connect(Parcelable device, HardwareEventListener listener) {
         this.listener = listener;
+        shutdownExecutor();
         state = ConnectionState.connecting;
-        listener.onConnectionStateChange(state);
+        if (this.listener != null) {
+            this.listener.onConnectionStateChange(state);
+        }
 
-        // Simulate connection delay
-        Executors.newSingleThreadScheduledExecutor()
-                .schedule(
-                        () -> {
-                            state = ConnectionState.connected;
-                            if (this.listener != null) {
-                                this.listener.onConnectionStateChange(state);
-                                this.listener.onConnected();
-                                startDataSimulation();
-                            }
-                        },
-                        1,
-                        TimeUnit.SECONDS);
+        // Simulate connection delay on a managed executor
+        executor = Executors.newSingleThreadScheduledExecutor();
+        executor.schedule(
+                () -> {
+                    synchronized (SimulatorConnection.this) {
+                        if (state != ConnectionState.connecting) {
+                            return;
+                        }
+                        state = ConnectionState.connected;
+                        if (this.listener != null) {
+                            this.listener.onConnectionStateChange(state);
+                            this.listener.onConnected();
+                            startDataSimulation();
+                        }
+                    }
+                },
+                1,
+                TimeUnit.SECONDS);
     }
 
     /** Starts a background thread that generates weather PDUs at 1Hz. */
     private void startDataSimulation() {
-        executor = Executors.newSingleThreadScheduledExecutor();
+        if (executor == null || executor.isShutdown()) {
+            executor = Executors.newSingleThreadScheduledExecutor();
+        }
         executor.scheduleAtFixedRate(
                 () -> {
                     if (state != ConnectionState.connected || listener == null) return;
@@ -114,8 +125,10 @@ public class SimulatorConnection implements Connection {
                     // Construct PDU string matching the station contract: "WS_{JSON}_end"
                     String json =
                             String.format(
+                                    Locale.US,
                                     "{\"version\":1,\"numberOfNodes\":1,\"measurements\":[{\"windSpeed\":%.2f,\"temperature\":%.2f,\"nodeId\":0}]}",
-                                    currentWind, currentTemp);
+                                    currentWind,
+                                    currentTemp);
 
                     String pdu = "WS_" + json + "_end";
                     if (listener != null) {
@@ -132,10 +145,15 @@ public class SimulatorConnection implements Connection {
      * clean up resources when the simulation is no longer required.
      */
     @Override
-    public void stop() {
+    public synchronized void stop() {
         state = ConnectionState.stopped;
+        shutdownExecutor();
+    }
+
+    private void shutdownExecutor() {
         if (executor != null) {
             executor.shutdownNow();
+            executor = null;
         }
     }
 

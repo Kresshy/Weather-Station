@@ -2,7 +2,7 @@
 #include <ArduinoJson.h>
 
 /**
- * Weather Station Firmware v2.1
+ * Weather Station Firmware v2.2
  * Optimized for Arduino Nano / HC-05 Bluetooth
  * 
  * High-precision, non-blocking weather monitor designed for 
@@ -32,7 +32,8 @@ bool isFamilyS20 = false;     // True for DS18S20, False for DS18B20
 // --- Calibration Constants (Custom 4-Cup 5-Window Carbon Anemometer) ---
 // R = 28.5mm, 4 cups, 5 pulses/rev, K = 2.7
 // Formula: v = (Hz * WIND_SCALE) + WIND_OFFSET
-const double WIND_SCALE = 0.097;   // Calculated: 0.0967 m/s per pulse/sec
+// Corrected: 0.097 / 0.85 = 0.114 (to fix 15% under-reporting)
+const double WIND_SCALE = 0.114;   // Calculated: 0.114 m/s per pulse/sec
 const double WIND_OFFSET = 0.05;  // Tunable: Minimal friction threshold
 
 /**

@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 import javax.inject.Inject;
@@ -50,11 +51,13 @@ public class WeatherConnectionControllerImpl implements WeatherConnectionControl
     private final MutableLiveData<List<Parcelable>> discoveredDevices =
             new MutableLiveData<>(new ArrayList<>());
 
-    private Parcelable lastConnectedDevice;
-    private boolean shouldReconnect = false;
+    private volatile Parcelable lastConnectedDevice;
+    private volatile boolean shouldReconnect = false;
     private final ScheduledExecutorService reconnectExecutor =
             Executors.newSingleThreadScheduledExecutor();
-    private long reconnectDelayMs = INITIAL_RECONNECT_DELAY_MS;
+    private final Object reconnectLock = new Object();
+    private ScheduledFuture<?> pendingReconnectFuture;
+    private volatile long reconnectDelayMs = INITIAL_RECONNECT_DELAY_MS;
     private static final long INITIAL_RECONNECT_DELAY_MS = 2000;
     private static final long MAX_RECONNECT_DELAY_MS = 32000;
 
@@ -134,6 +137,7 @@ public class WeatherConnectionControllerImpl implements WeatherConnectionControl
     }
 
     private void handleConnectionStateChange(ConnectionState state) {
+        ConnectionState previousState = connectionState.getValue();
         connectionState.postValue(state);
         switch (state) {
             case connecting:
@@ -144,9 +148,14 @@ public class WeatherConnectionControllerImpl implements WeatherConnectionControl
                 break;
             case disconnected:
             case stopped:
-                uiState.postValue(Resource.error("Disconnected", null));
+                boolean wasActive =
+                        previousState == ConnectionState.connecting
+                                || previousState == ConnectionState.connected;
+                if (wasActive) {
+                    uiState.postValue(Resource.error("Disconnected", null));
+                }
                 connectedDeviceName.postValue(null);
-                if (shouldReconnect && lastConnectedDevice != null) {
+                if (shouldReconnect && lastConnectedDevice != null && wasActive) {
                     scheduleReconnect();
                 }
                 break;
@@ -155,6 +164,7 @@ public class WeatherConnectionControllerImpl implements WeatherConnectionControl
 
     private void handleOnConnected() {
         Timber.d("Controller: Connection established.");
+        cancelPendingReconnect();
         connectionState.postValue(ConnectionState.connected);
         uiState.postValue(Resource.success(null));
         reconnectDelayMs = INITIAL_RECONNECT_DELAY_MS;
@@ -173,17 +183,32 @@ public class WeatherConnectionControllerImpl implements WeatherConnectionControl
         }
     }
 
+    private void cancelPendingReconnect() {
+        synchronized (reconnectLock) {
+            if (pendingReconnectFuture != null) {
+                pendingReconnectFuture.cancel(false);
+                pendingReconnectFuture = null;
+            }
+        }
+    }
+
     private void scheduleReconnect() {
-        Timber.d("Scheduling reconnect in %d ms", reconnectDelayMs);
-        reconnectExecutor.schedule(
-                () -> {
-                    if (shouldReconnect && lastConnectedDevice != null) {
-                        connectionManager.connectToDevice(lastConnectedDevice);
-                    }
-                },
-                reconnectDelayMs,
-                TimeUnit.MILLISECONDS);
-        reconnectDelayMs = Math.min(reconnectDelayMs * 2, MAX_RECONNECT_DELAY_MS);
+        synchronized (reconnectLock) {
+            cancelPendingReconnect();
+            long delay = reconnectDelayMs;
+            Timber.d("Scheduling reconnect in %d ms", delay);
+            pendingReconnectFuture =
+                    reconnectExecutor.schedule(
+                            () -> {
+                                Parcelable target = lastConnectedDevice;
+                                if (shouldReconnect && target != null) {
+                                    connectionManager.connectToDevice(target);
+                                }
+                            },
+                            delay,
+                            TimeUnit.MILLISECONDS);
+            reconnectDelayMs = Math.min(delay * 2, MAX_RECONNECT_DELAY_MS);
+        }
     }
 
     /**
@@ -357,6 +382,7 @@ public class WeatherConnectionControllerImpl implements WeatherConnectionControl
     @Override
     public void stopConnection() {
         shouldReconnect = false;
+        cancelPendingReconnect();
         connectionManager.stopConnection();
     }
 
@@ -367,6 +393,7 @@ public class WeatherConnectionControllerImpl implements WeatherConnectionControl
      */
     @Override
     public void connectToDevice(Parcelable device) {
+        cancelPendingReconnect();
         lastConnectedDevice = device;
         shouldReconnect = true;
         reconnectDelayMs = INITIAL_RECONNECT_DELAY_MS;

@@ -10,6 +10,9 @@ import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -105,6 +108,19 @@ public class BluetoothDeviceListFragment extends Fragment {
                 new LinearLayoutManager(requireContext()));
         binding.recyclerviewBluetoothDevices.setAdapter(adapter);
 
+        int baseFooterBottomPadding = binding.discoveryStatusContainer.getPaddingBottom();
+        ViewCompat.setOnApplyWindowInsetsListener(
+                binding.discoveryStatusContainer,
+                (v, insets) -> {
+                    Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+                    v.setPadding(
+                            v.getPaddingLeft(),
+                            v.getPaddingTop(),
+                            v.getPaddingRight(),
+                            baseFooterBottomPadding + bars.bottom);
+                    return insets;
+                });
+
         // Observe both paired and discovered devices to keep the list current
         weatherViewModel
                 .getPairedDevices()
@@ -132,6 +148,7 @@ public class BluetoothDeviceListFragment extends Fragment {
                 .observe(getViewLifecycleOwner(), this::showPinEntryDialog);
 
         // Auto-start discovery when screen is opened
+        updateDeviceList();
         weatherViewModel.startDiscovery();
     }
 
@@ -197,6 +214,10 @@ public class BluetoothDeviceListFragment extends Fragment {
         }
 
         adapter.notifyDataSetChanged();
+
+        boolean isEmpty = displayItems.isEmpty();
+        binding.emptyDevicesView.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
+        binding.recyclerviewBluetoothDevices.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
     }
 
     /**
@@ -206,8 +227,9 @@ public class BluetoothDeviceListFragment extends Fragment {
      * @param emptyText The message to be displayed.
      */
     public void setEmptyText(CharSequence emptyText) {
-        // Note: Empty view support for RecyclerView needs manual implementation
-        // or a wrapper adapter. For now, we skip as the dashboard handles most states.
+        if (binding != null) {
+            binding.emptyDevicesView.setText(emptyText);
+        }
     }
 
     private void showPinEntryDialog(BluetoothDevice device) {

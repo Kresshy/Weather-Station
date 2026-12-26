@@ -1,9 +1,6 @@
 package com.kresshy.weatherstation.fragment;
 
 import android.os.Bundle;
-import android.view.LayoutInflater;
-import android.view.View;
-import android.view.ViewGroup;
 
 import androidx.navigation.fragment.NavHostFragment;
 import androidx.preference.Preference;
@@ -49,27 +46,5 @@ public class SettingsFragment extends PreferenceFragmentCompat {
                         return true;
                     });
         }
-    }
-
-    /**
-     * Called to have the fragment instantiate its user interface view. Ensures the background is
-     * explicitly white for consistent visibility.
-     *
-     * @param inflater The LayoutInflater object that can be used to inflate any views in the
-     *     fragment.
-     * @param container If non-null, this is the parent view that the fragment's UI should be
-     *     attached to.
-     * @param savedInstanceState If non-null, this fragment is being re-constructed from a previous
-     *     saved state as given here.
-     * @return Return the View for the fragment's UI, or null.
-     */
-    @Override
-    public View onCreateView(
-            LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
-        View view = super.onCreateView(inflater, container, savedInstanceState);
-        // Force a white background for visibility
-        view.setBackgroundColor(getResources().getColor(android.R.color.white));
-
-        return view;
     }
 }
