@@ -8,6 +8,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.snackbar.Snackbar;
 import com.kresshy.weatherstation.R;
+import com.kresshy.weatherstation.connection.ConnectionState;
 import com.kresshy.weatherstation.databinding.ActivityMainBinding;
 import com.kresshy.weatherstation.weather.WeatherViewModel;
 
@@ -51,6 +52,12 @@ public class UIEventDelegate {
      */
     public void showReconnectDialogIfNeeded() {
         if (isReconnectDialogShowing) return;
+
+        ConnectionState currentState = viewModel.getConnectionState().getValue();
+        if (currentState == ConnectionState.connected
+                || currentState == ConnectionState.connecting) {
+            return;
+        }
 
         if (sharedPreferences.getBoolean("pref_reconnect", false)) {
             final String address =

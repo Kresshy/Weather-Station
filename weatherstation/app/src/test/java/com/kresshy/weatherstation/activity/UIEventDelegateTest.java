@@ -148,4 +148,42 @@ public class UIEventDelegateTest {
                     });
         }
     }
+
+    @Test
+    public void showReconnectDialogIfNeeded_skipsWhenAlreadyConnected() {
+        try (ActivityScenario<WSActivity> scenario = ActivityScenario.launch(WSActivity.class)) {
+            scenario.onActivity(
+                    activity -> {
+                        sharedPreferences
+                                .edit()
+                                .putBoolean("pref_reconnect", true)
+                                .putString(
+                                        activity.getString(R.string.PREFERENCE_DEVICE_ADDRESS),
+                                        "AA:BB:CC:DD:EE:FF")
+                                .commit();
+
+                        ((com.kresshy.weatherstation.fakes.FakeWeatherConnectionController)
+                                        activity.connectionController)
+                                .setConnectionState(
+                                        com.kresshy.weatherstation.connection.ConnectionState
+                                                .connected);
+                        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+
+                        ActivityMainBinding binding =
+                                ActivityMainBinding.inflate(activity.getLayoutInflater());
+                        WeatherViewModel viewModel =
+                                new ViewModelProvider(activity).get(WeatherViewModel.class);
+                        UIEventDelegate delegate =
+                                new UIEventDelegate(
+                                        activity, binding, sharedPreferences, viewModel);
+
+                        ShadowDialog.reset();
+                        delegate.showReconnectDialogIfNeeded();
+
+                        assertNull(
+                                "Should not prompt reconnect when already connected",
+                                ShadowDialog.getLatestDialog());
+                    });
+        }
+    }
 }

@@ -52,6 +52,7 @@ public class WeatherConnectionControllerImpl implements WeatherConnectionControl
             new MutableLiveData<>(new ArrayList<>());
 
     private volatile Parcelable lastConnectedDevice;
+    private volatile HardwareEventListener hardwareEventListener;
     private volatile boolean shouldReconnect = false;
     private final ScheduledExecutorService reconnectExecutor =
             Executors.newSingleThreadScheduledExecutor();
@@ -101,6 +102,7 @@ public class WeatherConnectionControllerImpl implements WeatherConnectionControl
      * @param listener The listener instance.
      */
     public void setHardwareEventListener(HardwareEventListener listener) {
+        this.hardwareEventListener = listener;
         connectionManager.setListener(
                 new HardwareEventListener() {
                     @Override
@@ -118,6 +120,7 @@ public class WeatherConnectionControllerImpl implements WeatherConnectionControl
                     public void onConnected() {
                         handleOnConnected();
                         listener.onConnected();
+                        notifyCachedRssi(listener);
                     }
 
                     @Override
@@ -132,6 +135,11 @@ public class WeatherConnectionControllerImpl implements WeatherConnectionControl
                     @Override
                     public void onLogMessage(String message) {
                         listener.onLogMessage(message);
+                    }
+
+                    @Override
+                    public void onRssiUpdated(int rssi) {
+                        listener.onRssiUpdated(rssi);
                     }
                 });
     }
@@ -171,14 +179,25 @@ public class WeatherConnectionControllerImpl implements WeatherConnectionControl
 
         if (lastConnectedDevice != null) {
             if (lastConnectedDevice instanceof BluetoothDevice) {
+                BluetoothDevice btDevice = (BluetoothDevice) lastConnectedDevice;
                 if (PermissionHelper.hasConnectPermission(context)) {
-                    connectedDeviceName.postValue(
-                            ((BluetoothDevice) lastConnectedDevice).getName());
+                    connectedDeviceName.postValue(btDevice.getName());
                 } else {
                     connectedDeviceName.postValue("Weather Station");
                 }
             } else if (lastConnectedDevice instanceof SimulatorDevice) {
                 connectedDeviceName.postValue(((SimulatorDevice) lastConnectedDevice).getName());
+            }
+        }
+    }
+
+    private void notifyCachedRssi(HardwareEventListener listener) {
+        Parcelable device = lastConnectedDevice;
+        if (device instanceof BluetoothDevice && listener != null) {
+            int cachedRssi =
+                    bluetoothManager.getDeviceRssi(((BluetoothDevice) device).getAddress());
+            if (cachedRssi != 0) {
+                listener.onRssiUpdated(cachedRssi);
             }
         }
     }

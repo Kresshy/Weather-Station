@@ -58,6 +58,20 @@ public class BleConnection implements Connection {
     private static final String END_MARKER = "_end";
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private static final long RSSI_POLL_INTERVAL_MS = 5000L;
+    private final Runnable rssiPollRunnable =
+            new Runnable() {
+                @Override
+                public void run() {
+                    BluetoothGatt gatt = bluetoothGatt;
+                    if (state == ConnectionState.connected
+                            && gatt != null
+                            && PermissionHelper.hasConnectPermission(context)) {
+                        gatt.readRemoteRssi();
+                        mainHandler.postDelayed(this, RSSI_POLL_INTERVAL_MS);
+                    }
+                }
+            };
 
     /**
      * Constructs a new BleConnection.
@@ -106,6 +120,7 @@ public class BleConnection implements Connection {
 
     @Override
     public void stop() {
+        mainHandler.removeCallbacks(rssiPollRunnable);
         if (bluetoothGatt != null) {
             if (PermissionHelper.hasConnectPermission(context)) {
                 bluetoothGatt.disconnect();
@@ -178,6 +193,7 @@ public class BleConnection implements Connection {
                         }
                         bluetoothGatt = null;
                         uartWriteCharacteristic = null;
+                        mainHandler.removeCallbacks(rssiPollRunnable);
                         clearMessageBuffer();
                         state = ConnectionState.disconnected;
                         mainHandler.post(
@@ -226,6 +242,18 @@ public class BleConnection implements Connection {
                             Timber.e("BLE CCCD write failed with status: %d", status);
                             failConnecting(gatt);
                         }
+                    }
+                }
+
+                @Override
+                public void onReadRemoteRssi(BluetoothGatt gatt, int rssi, int status) {
+                    if (status == BluetoothGatt.GATT_SUCCESS && gatt == bluetoothGatt) {
+                        mainHandler.post(
+                                () -> {
+                                    if (listener != null) {
+                                        listener.onRssiUpdated(rssi);
+                                    }
+                                });
                     }
                 }
 
@@ -342,6 +370,8 @@ public class BleConnection implements Connection {
 
     private void notifyConnected() {
         state = ConnectionState.connected;
+        mainHandler.removeCallbacks(rssiPollRunnable);
+        mainHandler.post(rssiPollRunnable);
         mainHandler.post(
                 () -> {
                     if (listener != null) {
@@ -352,6 +382,7 @@ public class BleConnection implements Connection {
     }
 
     private void failConnecting(BluetoothGatt gatt) {
+        mainHandler.removeCallbacks(rssiPollRunnable);
         if (PermissionHelper.hasConnectPermission(context)) {
             gatt.disconnect();
             gatt.close();

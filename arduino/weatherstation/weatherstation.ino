@@ -2,7 +2,7 @@
 #include <ArduinoJson.h>
 
 /**
- * Weather Station Firmware v2.3
+ * Weather Station Firmware v2.4
  * Optimized for Arduino Nano / HC-05 & HM-10 Bluetooth
  *
  * High-precision, non-blocking weather monitor designed for
@@ -61,8 +61,15 @@ void setup() {
   // 2. Initialize Temperature Sensor
   initializeTemperatureSensor();
 
-  // Trigger the first conversion immediately
+  // Complete the first 12-bit conversion once during boot so the very first
+  // telemetry frame reports real ambient temperature instead of the 20.0C default
   if (isSensorFound) {
+    startTemperatureConversion(millis());
+    delay(TEMP_CONVERSION_MS);
+    double initialTemp = readTemperatureFromSensor();
+    if (!isnan(initialTemp) && initialTemp != 85.0 && initialTemp > -35.0 && initialTemp < 65.0) {
+      lastValidTemp = initialTemp;
+    }
     startTemperatureConversion(millis());
   } else {
     lastSensorRetryMillis = millis();

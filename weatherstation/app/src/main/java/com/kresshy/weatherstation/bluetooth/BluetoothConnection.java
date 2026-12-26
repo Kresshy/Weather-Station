@@ -325,45 +325,46 @@ public class BluetoothConnection implements Connection {
                         throw new IOException("Socket disconnected");
                     }
 
-                    if (inputStream.available() > 0) {
-                        bytes = inputStream.read(buffer);
-                        if (bytes == -1) {
-                            throw new IOException("Bluetooth stream closed (EOF)");
-                        }
-                        curMsg.append(new String(buffer, 0, bytes, Charset.forName("UTF-8")));
+                    // Blocking read: 0% idle CPU, immediate wakeup on data, and immediate
+                    // EOF/IOException when the remote HC-05 powers off or goes out of range.
+                    bytes = inputStream.read(buffer);
+                    if (bytes == -1) {
+                        throw new IOException("Bluetooth stream closed (EOF)");
+                    }
+                    if (bytes == 0) {
+                        continue;
+                    }
+                    curMsg.append(new String(buffer, 0, bytes, Charset.forName("UTF-8")));
 
-                        if (curMsg.length() > MAX_BUFFER_LENGTH) {
-                            curMsg.delete(0, curMsg.length() - MAX_BUFFER_LENGTH);
-                        }
+                    if (curMsg.length() > MAX_BUFFER_LENGTH) {
+                        curMsg.delete(0, curMsg.length() - MAX_BUFFER_LENGTH);
+                    }
 
-                        int endIdx = curMsg.indexOf(endMarker);
-                        while (endIdx != -1) {
-                            // Find the best start marker before this end marker
-                            int startWS = curMsg.lastIndexOf("WS_", endIdx);
-                            int startLegacy = curMsg.lastIndexOf("start_", endIdx);
-                            int startIdx = Math.max(startWS, startLegacy);
+                    int endIdx = curMsg.indexOf(endMarker);
+                    while (endIdx != -1) {
+                        // Find the best start marker before this end marker
+                        int startWS = curMsg.lastIndexOf("WS_", endIdx);
+                        int startLegacy = curMsg.lastIndexOf("start_", endIdx);
+                        int startIdx = Math.max(startWS, startLegacy);
 
-                            if (startIdx != -1) {
-                                // Extract the full frame including start and end markers
-                                String fullMessage =
-                                        curMsg.substring(startIdx, endIdx + endMarker.length());
-                                Timber.d("New weather data available " + fullMessage);
-                                if (listener != null) {
-                                    listener.onRawDataReceived(fullMessage);
-                                }
-
-                                // Discard processed data including the junk before startIdx
-                                curMsg.delete(0, endIdx + endMarker.length());
-                            } else {
-                                // No start marker found, but we have an end marker.
-                                // Discard up to endIdx + length to stay clean.
-                                curMsg.delete(0, endIdx + endMarker.length());
+                        if (startIdx != -1) {
+                            // Extract the full frame including start and end markers
+                            String fullMessage =
+                                    curMsg.substring(startIdx, endIdx + endMarker.length());
+                            Timber.d("New weather data available " + fullMessage);
+                            if (listener != null) {
+                                listener.onRawDataReceived(fullMessage);
                             }
 
-                            endIdx = curMsg.indexOf(endMarker);
+                            // Discard processed data including the junk before startIdx
+                            curMsg.delete(0, endIdx + endMarker.length());
+                        } else {
+                            // No start marker found, but we have an end marker.
+                            // Discard up to endIdx + length to stay clean.
+                            curMsg.delete(0, endIdx + endMarker.length());
                         }
-                    } else {
-                        Thread.sleep(100);
+
+                        endIdx = curMsg.indexOf(endMarker);
                     }
                 } catch (Exception e) {
                     boolean unexpectedLoss = isRunning;

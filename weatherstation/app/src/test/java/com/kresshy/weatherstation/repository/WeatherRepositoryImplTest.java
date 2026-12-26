@@ -279,4 +279,46 @@ public class WeatherRepositoryImplTest {
                 repository.getProcessedWeatherData().getValue().getWeatherData().getTemperature(),
                 0.001);
     }
+
+    @Test
+    public void onConnected_resetsThermalAnalyzerAndClearsOutlierAnchor() {
+        String rawOld = "WS_old_end";
+        String rawNew = "WS_new_end";
+        WeatherData oldSession = new WeatherData(2.0, 5.0);
+        WeatherData newSession = new WeatherData(2.0, 28.0); // 23C jump from old session
+
+        when(messageParser.parse(rawOld)).thenReturn(oldSession);
+        when(messageParser.parse(rawNew)).thenReturn(newSession);
+        when(thermalAnalyzer.analyze(any()))
+                .thenReturn(
+                        new ThermalAnalyzer.AnalysisResult(
+                                WeatherRepository.LaunchDecision.WAITING, 0, 0, 0));
+
+        repository.onRawDataReceived(rawOld);
+        repository.onConnected();
+        verify(thermalAnalyzer).reset();
+
+        repository.onRawDataReceived(rawNew);
+        assertEquals(
+                28.0,
+                repository.getProcessedWeatherData().getValue().getWeatherData().getTemperature(),
+                0.001);
+    }
+
+    @Test
+    public void onRssiUpdated_attachesSignalStrengthToIncomingWeatherData() {
+        String raw = "WS_rssi_end";
+        WeatherData sample = new WeatherData(3.0, 22.0);
+        when(messageParser.parse(raw)).thenReturn(sample);
+        when(thermalAnalyzer.analyze(any()))
+                .thenReturn(
+                        new ThermalAnalyzer.AnalysisResult(
+                                WeatherRepository.LaunchDecision.WAITING, 0, 0, 0));
+
+        repository.onRssiUpdated(-64);
+        repository.onRawDataReceived(raw);
+
+        assertEquals(
+                -64, repository.getProcessedWeatherData().getValue().getWeatherData().getRssi());
+    }
 }

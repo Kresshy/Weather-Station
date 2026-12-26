@@ -63,6 +63,7 @@ public class WeatherRepositoryImpl implements WeatherRepository, HardwareEventLi
     private final Object outlierLock = new Object();
     private WeatherData lastSaneData = null;
     private int consecutiveOutliers = 0;
+    private volatile int latestRssi = 0;
 
     /**
      * Initializes the WeatherRepository implementation. Connects to the hardware controller, loads
@@ -268,6 +269,10 @@ public class WeatherRepositoryImpl implements WeatherRepository, HardwareEventLi
         WeatherData weatherData = messageParser.parse(data);
 
         if (weatherData != null) {
+            if (weatherData.getRssi() == 0 && latestRssi != 0) {
+                weatherData.setRssi(latestRssi);
+            }
+
             // --- Layer 2 Outlier Rejection ---
             double temp = weatherData.getTemperature();
             if (Double.isNaN(temp)
@@ -348,7 +353,17 @@ public class WeatherRepositoryImpl implements WeatherRepository, HardwareEventLi
     /** Called when the hardware connection is successfully established. */
     @Override
     public void onConnected() {
-        // Handled by Controller
+        synchronized (outlierLock) {
+            lastSaneData = null;
+            consecutiveOutliers = 0;
+        }
+        latestRssi = 0;
+        thermalAnalyzer.reset();
+    }
+
+    @Override
+    public void onRssiUpdated(int rssi) {
+        latestRssi = rssi;
     }
 
     /**
