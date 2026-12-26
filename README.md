@@ -51,6 +51,12 @@ To ensure stable charts and reliable thermal analysis across various hardware ge
 
 ## Getting Started
 
+### Prerequisites
+- **JDK 17** (Android code targets Java 8 compatibility, built with the Java 17 toolchain).
+- **Android SDK (API 35)** configured via `ANDROID_HOME` or `weatherstation/local.properties`.
+- **C++17 compiler (`g++`)** for Arduino host unit tests (Xcode Command Line Tools on macOS, `build-essential` on Linux).
+- **Bash** to run `./scripts/verify.sh` (native on macOS/Linux; use Git Bash or WSL on Windows).
+
 ### 1. Arduino Setup
 Flash the definitive firmware located at **`arduino/weatherstation/weatherstation.ino`**.
 - **Dependencies**: `OneWire`, `ArduinoJson` (v5.x).
