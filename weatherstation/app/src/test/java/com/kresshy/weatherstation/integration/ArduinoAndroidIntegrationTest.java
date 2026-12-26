@@ -51,7 +51,7 @@ import java.util.Locale;
  * GetWeatherUiStateUseCase}.
  */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = Build.VERSION_CODES.TIRAMISU)
+@Config(sdk = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 public class ArduinoAndroidIntegrationTest {
 
     private Context context;

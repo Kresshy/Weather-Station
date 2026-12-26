@@ -8,6 +8,7 @@
 #include <string>
 
 using byte = uint8_t;
+using std::isnan;
 
 #define INPUT_PULLUP 2
 #define CHANGE 1
