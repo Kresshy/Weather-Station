@@ -3,6 +3,8 @@ package com.kresshy.weatherstation.fragment;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -60,6 +62,19 @@ public class DashboardFragment extends Fragment {
             new SimpleDateFormat("HH:mm:ss", Locale.getDefault());
     private final SimpleDateFormat xAxisFormat =
             new SimpleDateFormat("HH:mm:ss", Locale.getDefault());
+
+    private static final long STALE_DATA_TIMEOUT_MS = 5000L;
+    private final Handler staleHandler = new Handler(Looper.getMainLooper());
+    private String lastFormattedUpdateTime;
+    private final Runnable staleCheckRunnable =
+            () -> {
+                if (binding != null && lastFormattedUpdateTime != null) {
+                    binding.lastUpdatedText.setText(
+                            getString(R.string.last_updated_stale_format, lastFormattedUpdateTime));
+                    binding.lastUpdatedText.setTextColor(
+                            ContextCompat.getColor(requireContext(), R.color.dangerRed));
+                }
+            };
 
     /** Required empty public constructor for fragment instantiation by the Android framework. */
     public DashboardFragment() {
@@ -346,8 +361,13 @@ public class DashboardFragment extends Fragment {
     /** Updates text views and appends data points to the charts. */
     private void updateSensorUI(WeatherUiState state) {
         WeatherData data = state.getLatestData();
+        lastFormattedUpdateTime = timeFormat.format(data.getTimestamp());
         binding.lastUpdatedText.setText(
-                getString(R.string.last_updated_format, timeFormat.format(data.getTimestamp())));
+                getString(R.string.last_updated_format, lastFormattedUpdateTime));
+        binding.lastUpdatedText.setTextColor(
+                ContextCompat.getColor(requireContext(), R.color.textSecondary));
+        staleHandler.removeCallbacks(staleCheckRunnable);
+        staleHandler.postDelayed(staleCheckRunnable, STALE_DATA_TIMEOUT_MS);
         if (data.getRssi() != 0) {
             String label = getSignalStrengthLabel(data.getRssi());
             binding.rssiText.setText(
@@ -433,6 +453,7 @@ public class DashboardFragment extends Fragment {
     @Override
     public void onDestroyView() {
         super.onDestroyView();
+        staleHandler.removeCallbacks(staleCheckRunnable);
         previousData = null;
         binding = null;
     }

@@ -43,6 +43,7 @@
     <string name="temp_trend_format">Temp: %+.2f°</string>
     <string name="wind_trend_format">Wind: %+.2f m/s</string>
     <string name="last_updated_format">Last Updated: %s</string>
+    <string name="last_updated_stale_format">Last Updated: %s (Stale)</string>
     <string name="last_updated_never">Last Updated: Never</string>
     <string name="rssi_format_with_label">RSSI: %1$d dBm (%2$s)</string>
     <string name="rssi_na">RSSI: N/A</string>

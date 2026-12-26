@@ -46,4 +46,11 @@ public interface HardwareEventListener {
      * @param message The log entry text.
      */
     void onLogMessage(String message);
+
+    /**
+     * Reports an updated Bluetooth signal strength (RSSI) reading in dBm for the active link.
+     *
+     * @param rssi The signal strength in dBm (negative value, e.g. -65).
+     */
+    default void onRssiUpdated(int rssi) {}
 }

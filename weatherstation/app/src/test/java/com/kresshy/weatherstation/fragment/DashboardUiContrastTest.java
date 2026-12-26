@@ -234,4 +234,44 @@ public class DashboardUiContrastTest {
                     });
         }
     }
+
+    @Test
+    public void lastUpdatedText_showsStaleWarningAfterFiveSecondsWithoutData() {
+        try (ActivityScenario<WSActivity> scenario = ActivityScenario.launch(WSActivity.class)) {
+            scenario.onActivity(
+                    activity -> {
+                        NavHostFragment navHost =
+                                (NavHostFragment)
+                                        activity.getSupportFragmentManager()
+                                                .findFragmentById(R.id.nav_host_fragment);
+                        assertNotNull(navHost);
+                        Fragment current =
+                                navHost.getChildFragmentManager().getPrimaryNavigationFragment();
+                        assertTrue(current instanceof DashboardFragment);
+
+                        FakeWeatherRepository fakeRepo = (FakeWeatherRepository) weatherRepository;
+                        fakeRepo.setProcessedWeatherData(
+                                new ProcessedWeatherData(
+                                        new WeatherData(2.5, 22.0, -65),
+                                        WeatherRepository.LaunchDecision.WAITING,
+                                        0.0,
+                                        0.0,
+                                        10));
+                        Shadows.shadowOf(Looper.getMainLooper()).idle();
+
+                        TextView lastUpdated =
+                                current.requireView().findViewById(R.id.lastUpdatedText);
+                        assertTrue(
+                                "Fresh reading should not show Stale",
+                                !lastUpdated.getText().toString().contains("Stale"));
+
+                        Shadows.shadowOf(Looper.getMainLooper())
+                                .idleFor(6, java.util.concurrent.TimeUnit.SECONDS);
+
+                        assertTrue(
+                                "After >5s without data, should show Stale indicator",
+                                lastUpdated.getText().toString().contains("Stale"));
+                    });
+        }
+    }
 }
