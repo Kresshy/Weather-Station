@@ -229,9 +229,14 @@ public class DashboardFragment extends Fragment {
             firstWindValue = first.getWindSpeed();
             firstTempValue = first.getTemperature();
 
-            // Anchor the start of the session to the bottom corner
-            binding.windSpeedChart.getAxisLeft().setAxisMinimum(firstWindValue.floatValue());
-            binding.temperatureChart.getAxisLeft().setAxisMinimum(firstTempValue.floatValue());
+            // Anchor single-point sessions; auto-scale once multiple points are present
+            if (history.size() == 1) {
+                binding.windSpeedChart.getAxisLeft().setAxisMinimum(firstWindValue.floatValue());
+                binding.temperatureChart.getAxisLeft().setAxisMinimum(firstTempValue.floatValue());
+            } else {
+                binding.windSpeedChart.getAxisLeft().resetAxisMinimum();
+                binding.temperatureChart.getAxisLeft().resetAxisMinimum();
+            }
 
             for (WeatherData data : history) {
                 float offsetSeconds = (data.getTimestamp().getTime() - firstTimestamp) / 1000f;
@@ -291,6 +296,7 @@ public class DashboardFragment extends Fragment {
         chart.setDragEnabled(true);
         chart.setScaleEnabled(true);
         chart.setPinchZoom(true);
+        chart.setAutoScaleMinMaxEnabled(true);
         chart.setBackgroundColor(Color.TRANSPARENT);
 
         LineData data = new LineData(set);
@@ -318,6 +324,8 @@ public class DashboardFragment extends Fragment {
 
         chart.getAxisLeft().setTextColor(axisTextColor);
         chart.getAxisLeft().setGridColor(gridColor);
+        chart.getAxisLeft().setSpaceTop(15f);
+        chart.getAxisLeft().setSpaceBottom(15f);
         chart.getAxisRight().setEnabled(false);
         chart.getLegend().setTextColor(axisTextColor);
     }
@@ -408,8 +416,9 @@ public class DashboardFragment extends Fragment {
         chart.getXAxis().setAxisMaximum(nextX);
         chart.getXAxis().setAxisMinimum(minVisibleX);
 
-        // Let the Y-axis auto-scale if data goes below the initial anchor point
-        if (value < chart.getAxisLeft().getAxisMinimum()) {
+        // Release the initial single-point Y-axis lock once multiple points exist so the
+        // viewport auto-scales cleanly to the visible window
+        if (set.getEntryCount() > 1 || value < chart.getAxisLeft().getAxisMinimum()) {
             chart.getAxisLeft().resetAxisMinimum();
         }
 

@@ -65,10 +65,13 @@ public class Measurement {
      * @return The WeatherData for that node, or null if not found.
      */
     public WeatherData getWeatherDataForNode(int nodeId) {
+        if (measurements == null) {
+            return null;
+        }
         WeatherData weatherData = null;
 
         for (WeatherData data : measurements) {
-            if (data.getNodeId() == nodeId) {
+            if (data != null && data.getNodeId() == nodeId) {
                 weatherData = data;
             }
         }
@@ -83,8 +86,11 @@ public class Measurement {
      * @return true if data exists for the given node.
      */
     public boolean hasNodeId(int nodeId) {
+        if (measurements == null) {
+            return false;
+        }
         for (WeatherData data : measurements) {
-            if (data.getNodeId() == nodeId) {
+            if (data != null && data.getNodeId() == nodeId) {
                 return true;
             }
         }

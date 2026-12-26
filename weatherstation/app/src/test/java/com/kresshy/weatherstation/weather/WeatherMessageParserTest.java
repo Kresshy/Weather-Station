@@ -140,4 +140,17 @@ public class WeatherMessageParserTest {
         assertNull(parser.parse("ERROR TIMEOUT"));
         assertNull(parser.parse("WS_invalid junk_end"));
     }
+
+    @Test
+    public void parse_jsonMissingRequiredFields_returnsNull() {
+        assertNull(
+                parser.parse(
+                        "WS_{\"version\":2,\"numberOfNodes\":1,\"measurements\":[{\"windSpeed\":2.5,\"nodeId\":0}]}_end"));
+        assertNull(
+                parser.parse(
+                        "WS_{\"version\":2,\"numberOfNodes\":1,\"measurements\":[{\"temperature\":22.0,\"nodeId\":0}]}_end"));
+        assertNull(
+                parser.parse("WS_{\"version\":2,\"numberOfNodes\":1,\"measurements\":[{}]}_end"));
+        assertNull(parser.parse("WS_{\"version\":2,\"numberOfNodes\":1}_end"));
+    }
 }
