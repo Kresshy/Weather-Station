@@ -184,4 +184,54 @@ public class DashboardUiContrastTest {
                     });
         }
     }
+
+    @Test
+    public void charts_enableAutoScaleMinMaxAndReleaseInitialMinLock() {
+        try (ActivityScenario<WSActivity> scenario = ActivityScenario.launch(WSActivity.class)) {
+            scenario.onActivity(
+                    activity -> {
+                        NavHostFragment navHost =
+                                (NavHostFragment)
+                                        activity.getSupportFragmentManager()
+                                                .findFragmentById(R.id.nav_host_fragment);
+                        assertNotNull(navHost);
+                        Fragment current =
+                                navHost.getChildFragmentManager().getPrimaryNavigationFragment();
+                        assertTrue(current instanceof DashboardFragment);
+
+                        LineChart windChart =
+                                current.requireView().findViewById(R.id.windSpeedChart);
+                        LineChart tempChart =
+                                current.requireView().findViewById(R.id.temperatureChart);
+                        assertTrue(windChart.isAutoScaleMinMaxEnabled());
+                        assertTrue(tempChart.isAutoScaleMinMaxEnabled());
+
+                        FakeWeatherRepository fakeRepo = (FakeWeatherRepository) weatherRepository;
+                        fakeRepo.setProcessedWeatherData(
+                                new ProcessedWeatherData(
+                                        new WeatherData(0.0, 20.0, -65),
+                                        WeatherRepository.LaunchDecision.WAITING,
+                                        0.0,
+                                        0.0,
+                                        0));
+                        Shadows.shadowOf(Looper.getMainLooper()).idle();
+
+                        fakeRepo.setProcessedWeatherData(
+                                new ProcessedWeatherData(
+                                        new WeatherData(3.0, 22.0, -65),
+                                        WeatherRepository.LaunchDecision.WAITING,
+                                        0.2,
+                                        0.1,
+                                        30));
+                        Shadows.shadowOf(Looper.getMainLooper()).idle();
+
+                        assertTrue(
+                                "Wind Y-axis minimum should auto-scale after >1 entry",
+                                !windChart.getAxisLeft().isAxisMinCustom());
+                        assertTrue(
+                                "Temp Y-axis minimum should auto-scale after >1 entry",
+                                !tempChart.getAxisLeft().isAxisMinCustom());
+                    });
+        }
+    }
 }

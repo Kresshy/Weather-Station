@@ -1,6 +1,10 @@
 package com.kresshy.weatherstation.weather;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.google.gson.JsonSyntaxException;
 
 import timber.log.Timber;
@@ -77,10 +81,15 @@ public class WeatherMessageParser {
             // 2. Try JSON parsing (Modern format)
             if (pdu.startsWith("{")) {
                 try {
+                    if (!hasValidNodeZeroFields(pdu)) {
+                        Timber.w("JSON missing required windSpeed/temperature fields: %s", pdu);
+                        return null;
+                    }
                     Measurement measurement = gson.fromJson(pdu, Measurement.class);
                     if (measurement != null && measurement.getWeatherDataForNode(0) != null) {
                         return measurement.getWeatherDataForNode(0);
                     }
+                    return null;
                 } catch (JsonSyntaxException e) {
                     Timber.w("Failed to parse JSON, falling back to legacy: %s", pdu);
                 }
@@ -94,6 +103,40 @@ public class WeatherMessageParser {
         }
 
         return null;
+    }
+
+    private boolean hasValidNodeZeroFields(String pdu) {
+        JsonElement rootEl = JsonParser.parseString(pdu);
+        if (!rootEl.isJsonObject()) return false;
+        JsonElement measurementsEl = rootEl.getAsJsonObject().get("measurements");
+        if (measurementsEl == null || !measurementsEl.isJsonArray()) return false;
+        JsonArray arr = measurementsEl.getAsJsonArray();
+        for (JsonElement el : arr) {
+            if (!el.isJsonObject()) continue;
+            JsonObject obj = el.getAsJsonObject();
+            JsonElement nodeEl = obj.get("nodeId");
+            int nodeId =
+                    (nodeEl != null
+                                    && nodeEl.isJsonPrimitive()
+                                    && nodeEl.getAsJsonPrimitive().isNumber())
+                            ? nodeEl.getAsInt()
+                            : 0;
+            if (nodeId != 0) continue;
+            JsonElement windEl = obj.get("windSpeed");
+            JsonElement tempEl = obj.get("temperature");
+            if (isFiniteNumber(windEl) && isFiniteNumber(tempEl)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isFiniteNumber(JsonElement el) {
+        if (el == null || !el.isJsonPrimitive() || !el.getAsJsonPrimitive().isNumber()) {
+            return false;
+        }
+        double val = el.getAsDouble();
+        return !Double.isNaN(val) && !Double.isInfinite(val);
     }
 
     /** Parses legacy format: "{windSpeed} {temperature}" or "{windSpeed} {temperature} {nodeId}" */
