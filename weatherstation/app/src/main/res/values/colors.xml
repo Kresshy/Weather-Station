@@ -1,6 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="colorPrimary">#2196F3</color>
-    <color name="colorPrimaryDark">#1976D2</color>
-    <color name="colorAccent">#FF4081</color>
+    <color name="colorPrimary">#0D47A1</color>
+    <color name="colorPrimaryDark">#0A3880</color>
+    <color name="colorAccent">#0D47A1</color>
+
+    <color name="surfaceBackground">#FFFFFF</color>
+    <color name="surfaceSubtle">#F8FAFC</color>
+    <color name="dividerHairline">#CBD5E1</color>
+    <color name="dividerSubtle">#E2E8F0</color>
+
+    <color name="textPrimary">#111827</color>
+    <color name="textSecondary">#1E293B</color>
+    <color name="textMuted">#475569</color>
+
+    <color name="windPrimary">#0D47A1</color>
+    <color name="windTrend">#1E3A8A</color>
+    <color name="tempPrimary">#C62828</color>
+    <color name="tempTrend">#991B1B</color>
+
+    <color name="launchGreen">#1B5E20</color>
+    <color name="launchAmber">#FFB300</color>
+    <color name="launchRed">#C62828</color>
+    <color name="launchAnalyzing">#37474F</color>
+    <color name="launchOnLight">#111827</color>
+    <color name="launchOnDark">#FFFFFF</color>
+    <color name="launchTrackOnDark">#47FFFFFF</color>
+    <color name="launchTrackOnLight">#38111827</color>
+
+    <color name="scanFooterBg">#E3F2FD</color>
+    <color name="scanFooterBorder">#BBDEFB</color>
+    <color name="selectedRowBg">#EFF6FF</color>
+    <color name="statusPaired">#1B5E20</color>
+    <color name="dangerRed">#C62828</color>
 </resources>

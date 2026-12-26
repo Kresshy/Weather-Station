@@ -3,22 +3,22 @@
     <group android:checkableBehavior="single">
         <item
             android:id="@+id/dashboardFragment"
-            android:icon="@android:drawable/ic_menu_today"
+            android:icon="@drawable/ic_nav_dashboard"
             android:title="@string/dashboard_view" />
         <item
             android:id="@+id/bluetoothDeviceListFragment"
-            android:icon="@android:drawable/ic_menu_search"
+            android:icon="@drawable/ic_nav_bluetooth"
             android:title="@string/bluetooth_weather_station_connect_view" />
         <item
             android:id="@+id/settingsFragment"
-            android:icon="@android:drawable/ic_menu_preferences"
+            android:icon="@drawable/ic_nav_settings"
             android:title="@string/settings_view" />
     </group>
-    <item android:title="System">
+    <item android:title="@string/drawer_section_system">
         <menu>
             <item
                 android:id="@+id/action_quit"
-                android:icon="@android:drawable/ic_menu_close_clear_cancel"
+                android:icon="@drawable/ic_nav_quit"
                 android:title="@string/quit_view" />
         </menu>
     </item>

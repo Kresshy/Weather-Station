@@ -3,9 +3,12 @@
     android:id="@+id/header_title"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:padding="16dp"
-    android:textSize="14sp"
-    android:textStyle="bold"
+    android:background="@color/surfaceSubtle"
+    android:paddingStart="14dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="14dp"
+    android:paddingBottom="8dp"
     android:textAllCaps="true"
-    android:textColor="@color/accent_material_light"
-    android:background="?android:attr/windowBackground" />
+    android:textColor="@color/colorPrimary"
+    android:textSize="12sp"
+    android:textStyle="bold" />

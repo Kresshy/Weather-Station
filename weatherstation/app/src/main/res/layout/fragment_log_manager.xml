@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/surfaceBackground"
     android:orientation="vertical">
 
     <FrameLayout
@@ -21,30 +23,48 @@
             android:layout_gravity="center"
             android:padding="16dp"
             android:text="@string/no_logs_found"
-            android:textAppearance="?attr/textAppearanceBody1"
+            android:textColor="@color/textMuted"
+            android:textSize="15sp"
             android:visibility="gone" />
     </FrameLayout>
 
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/dividerHairline" />
+
     <LinearLayout
+        android:id="@+id/logActionBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@color/surfaceBackground"
         android:orientation="horizontal"
-        android:padding="8dp">
+        android:paddingStart="12dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="10dp">
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnDelete"
-            style="@style/Widget.MaterialComponents.Button.TextButton"
+            style="@style/Widget.Material3.Button.OutlinedButton"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
             android:layout_weight="1"
+            android:minHeight="48dp"
             android:text="@string/delete"
-            android:textColor="@android:color/holo_red_dark" />
+            android:textColor="@color/dangerRed"
+            app:strokeColor="@color/dangerRed"
+            app:strokeWidth="1.5dp" />
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnShare"
+            style="@style/Widget.Material3.Button"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
             android:layout_weight="1"
+            android:minHeight="48dp"
             android:text="@string/share" />
     </LinearLayout>
 </LinearLayout>

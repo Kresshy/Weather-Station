@@ -10,6 +10,9 @@ import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -104,6 +107,19 @@ public class BluetoothDeviceListFragment extends Fragment {
         binding.recyclerviewBluetoothDevices.setLayoutManager(
                 new LinearLayoutManager(requireContext()));
         binding.recyclerviewBluetoothDevices.setAdapter(adapter);
+
+        int baseFooterBottomPadding = binding.discoveryStatusContainer.getPaddingBottom();
+        ViewCompat.setOnApplyWindowInsetsListener(
+                binding.discoveryStatusContainer,
+                (v, insets) -> {
+                    Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+                    v.setPadding(
+                            v.getPaddingLeft(),
+                            v.getPaddingTop(),
+                            v.getPaddingRight(),
+                            baseFooterBottomPadding + bars.bottom);
+                    return insets;
+                });
 
         // Observe both paired and discovered devices to keep the list current
         weatherViewModel

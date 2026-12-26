@@ -6,6 +6,9 @@
     <string name="bluetooth_weather_station_connect_view">Bluetooth Stations</string>
     <string name="settings_view">Settings</string>
     <string name="quit_view">Quit</string>
+    <string name="drawer_section_system">System</string>
+    <string name="default_wind_value">0.0 m/s</string>
+    <string name="default_temp_value">0.0°C</string>
 
     <string name="pref_reconnect">Reconnect</string>
     <string name="pref_disable_bluetooth_on_quit_title">Disable Bluetooth on Quit</string>
