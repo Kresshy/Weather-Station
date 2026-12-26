@@ -130,10 +130,7 @@ public class WeatherService extends LifecycleService {
 
     /** Creates a {@link Notification} with actions for reconnecting and stopping. */
     private Notification createNotification(String content) {
-        int pendingIntentFlags = 0;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            pendingIntentFlags = PendingIntent.FLAG_IMMUTABLE;
-        }
+        int pendingIntentFlags = PendingIntent.FLAG_IMMUTABLE;
 
         Intent notificationIntent = new Intent(this, WSActivity.class);
         PendingIntent pendingIntent =

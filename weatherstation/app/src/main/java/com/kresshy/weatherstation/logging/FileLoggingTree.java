@@ -1,5 +1,6 @@
 package com.kresshy.weatherstation.logging;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.preference.PreferenceManager;
@@ -58,6 +59,7 @@ public class FileLoggingTree extends Timber.DebugTree {
     }
 
     /** Captures a log event and appends it to an HTML file asynchronously. */
+    @SuppressLint("LogNotTimber") // Using Timber inside a Timber.Tree would recurse infinitely.
     @Override
     protected void log(int priority, String tag, String message, Throwable t) {
         executor.execute(
