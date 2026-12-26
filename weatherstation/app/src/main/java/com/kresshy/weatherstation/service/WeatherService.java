@@ -132,8 +132,10 @@ public class WeatherService extends LifecycleService {
             return;
         }
         long now = android.os.SystemClock.elapsedRealtime();
-        if (content.equals(lastNotificationContent)
-                || (now - lastNotificationUpdateMs) < MIN_NOTIFICATION_UPDATE_INTERVAL_MS) {
+        if (lastNotificationContent != null
+                && (content.equals(lastNotificationContent)
+                        || (now - lastNotificationUpdateMs)
+                                < MIN_NOTIFICATION_UPDATE_INTERVAL_MS)) {
             return;
         }
         lastNotificationContent = content;
