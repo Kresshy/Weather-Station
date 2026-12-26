@@ -5,7 +5,7 @@ description: Safely change the Arduino weather station firmware (arduino/weather
 
 # Firmware change procedure
 
-The sketch is `arduino/weatherstation/weatherstation.ino` (the Arduino IDE requires the sketch to sit in a folder with the same name). It cannot be compiled or unit-tested in this repo, so be careful and explicit.
+The sketch is `arduino/weatherstation/weatherstation.ino` (the Arduino IDE requires the sketch to sit in a folder with the same name). Host C++ unit tests in `arduino/tests/weatherstation_test.cpp` compile and test the sketch directly via `./scripts/verify.sh --firmware`, and run in CI (`firmware-tests`). Always also compile and flash in the Arduino IDE for final hardware verification.
 
 ## Before editing
 
@@ -30,6 +30,7 @@ Any change needs matching app changes plus tests in `WeatherMessageParserTest` a
 ## After editing
 
 1. Bump the version in the sketch header comment.
-2. Update `README.md` and `docs/WIRING_DIAGRAM.md` if pins, libraries or the path changed.
-3. Tell the user exactly what to verify on hardware: compile in the Arduino IDE, flash, check the serial monitor output, then the app smoke test (`docs/SMOKE_TEST.md`).
-4. A release follows the `release` skill.
+2. Add or update unit tests in `arduino/tests/weatherstation_test.cpp` and run `./scripts/verify.sh --firmware` (and `./scripts/verify.sh` if the frame contract changed).
+3. Update `README.md` and `docs/WIRING_DIAGRAM.md` if pins, libraries or the path changed.
+4. Tell the user exactly what to verify on hardware: compile in the Arduino IDE, flash, check the serial monitor output, then the app smoke test (`docs/SMOKE_TEST.md`).
+5. A release follows the `release` skill.
