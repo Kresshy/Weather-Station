@@ -82,18 +82,15 @@ public class LogManagerFragment extends Fragment {
         }
         adapter.notifyDataSetChanged();
 
-        if (logFiles.isEmpty()) {
-            Toast.makeText(requireContext(), R.string.no_logs_found, Toast.LENGTH_SHORT).show();
-        }
+        boolean isEmpty = logFiles.isEmpty();
+        binding.emptyLogsView.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
+        binding.recyclerView.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
     }
 
     /** Prepares and launches the Android Share Sheet for selected log files. */
     private void shareSelectedLogs() {
         if (selectedFiles.isEmpty()) {
-            Toast.makeText(
-                            requireContext(),
-                            "Please select at least one log file",
-                            Toast.LENGTH_SHORT)
+            Toast.makeText(requireContext(), R.string.select_log_file_prompt, Toast.LENGTH_SHORT)
                     .show();
             return;
         }

@@ -48,7 +48,6 @@ public class DashboardFragment extends Fragment {
     private WeatherData previousData;
     private WeatherViewModel weatherViewModel;
     private FragmentDashboardBinding binding;
-    private com.google.android.material.snackbar.Snackbar loadingSnackbar;
 
     private LineDataSet windSpeedSet;
     private LineDataSet temperatureSet;
@@ -147,59 +146,6 @@ public class DashboardFragment extends Fragment {
                             if (getActivity() instanceof WSActivity) {
                                 ((WSActivity) getActivity())
                                         .setToolbarTitle(state.getConnectedDeviceName());
-                            }
-                        });
-
-        // Still observe UI status (LOADING/ERROR) separately as it drives Snackbars
-        weatherViewModel
-                .getUiState()
-                .observe(
-                        getViewLifecycleOwner(),
-                        resource -> {
-                            if (resource == null) return;
-                            switch (resource.status) {
-                                case LOADING:
-                                    if (loadingSnackbar == null) {
-                                        loadingSnackbar =
-                                                com.google.android.material.snackbar.Snackbar.make(
-                                                        binding.getRoot(),
-                                                        R.string.connecting_message,
-                                                        com.google.android.material.snackbar
-                                                                .Snackbar.LENGTH_INDEFINITE);
-                                    }
-                                    loadingSnackbar.show();
-                                    break;
-                                case SUCCESS:
-                                    if (loadingSnackbar != null) loadingSnackbar.dismiss();
-                                    if (androidx.navigation.fragment.NavHostFragment
-                                                            .findNavController(this)
-                                                            .getCurrentDestination()
-                                                    != null
-                                            && androidx.navigation.fragment.NavHostFragment
-                                                            .findNavController(this)
-                                                            .getCurrentDestination()
-                                                            .getId()
-                                                    == R.id.bluetoothDeviceListFragment) {
-                                        androidx.navigation.fragment.NavHostFragment
-                                                .findNavController(this)
-                                                .navigate(R.id.dashboardFragment);
-                                    }
-                                    break;
-                                case ERROR:
-                                    if (loadingSnackbar != null) loadingSnackbar.dismiss();
-                                    com.google.android.material.snackbar.Snackbar.make(
-                                                    binding.getRoot(),
-                                                    getString(
-                                                            R.string.error_prefix,
-                                                            resource.message),
-                                                    com.google.android.material.snackbar.Snackbar
-                                                            .LENGTH_LONG)
-                                            .setAction(
-                                                    R.string.retry_action,
-                                                    v -> weatherViewModel.startDiscovery()) // Use
-                                            // appropriate retry
-                                            .show();
-                                    break;
                             }
                         });
     }

@@ -132,6 +132,7 @@ public class BluetoothDeviceListFragment extends Fragment {
                 .observe(getViewLifecycleOwner(), this::showPinEntryDialog);
 
         // Auto-start discovery when screen is opened
+        updateDeviceList();
         weatherViewModel.startDiscovery();
     }
 
@@ -197,6 +198,10 @@ public class BluetoothDeviceListFragment extends Fragment {
         }
 
         adapter.notifyDataSetChanged();
+
+        boolean isEmpty = displayItems.isEmpty();
+        binding.emptyDevicesView.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
+        binding.recyclerviewBluetoothDevices.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
     }
 
     /**
@@ -206,8 +211,9 @@ public class BluetoothDeviceListFragment extends Fragment {
      * @param emptyText The message to be displayed.
      */
     public void setEmptyText(CharSequence emptyText) {
-        // Note: Empty view support for RecyclerView needs manual implementation
-        // or a wrapper adapter. For now, we skip as the dashboard handles most states.
+        if (binding != null) {
+            binding.emptyDevicesView.setText(emptyText);
+        }
     }
 
     private void showPinEntryDialog(BluetoothDevice device) {

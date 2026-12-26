@@ -12,12 +12,6 @@
         tools:layout="@layout/fragment_dashboard" />
 
     <fragment
-        android:id="@+id/graphViewFragment"
-        android:name="com.kresshy.weatherstation.fragment.GraphViewFragment"
-        android:label="@string/dashboard_view"
-        tools:layout="@layout/fragment_dashboard" />
-
-    <fragment
         android:id="@+id/bluetoothDeviceListFragment"
         android:name="com.kresshy.weatherstation.fragment.BluetoothDeviceListFragment"
         android:label="@string/bluetooth_weather_station_connect_view"
