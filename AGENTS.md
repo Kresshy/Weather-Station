@@ -17,19 +17,29 @@ The app is distributed to testers as signed debug APKs. It is not on Google Play
 | Path | Contents |
 |---|---|
 | `arduino/weatherstation/` | Firmware sketch (the Arduino IDE requires the folder name to match the sketch) |
+| `arduino/tests/` | Host C++ unit tests (`weatherstation_test.cpp`) and minimal mocks (`mocks/`) |
+| `scripts/` | Cross-agent verification entrypoint (`scripts/verify.sh`) |
 | `weatherstation/` | Gradle root of the Android app (run all Gradle commands from here) |
 | `weatherstation/app/src/main/java/com/kresshy/weatherstation/` | App source, organised by layer (see Architecture) |
-| `weatherstation/app/src/test/` | JUnit, Mockito and Robolectric unit tests |
+| `weatherstation/app/src/test/` | JUnit, Mockito, Robolectric, and end-to-end integration tests |
 | `docs/` | Architecture, wiring, user stories, design docs (`docs/designs/`), smoke test checklist |
 | `changelogs/` | One `vX.Y.Z.md` file per release |
-| `.claude/skills/` | Step-by-step procedures (release, firmware changes); readable by any agent |
+| `.agents/skills/` & `.claude/skills/` | Step-by-step procedures (`firmware-change`, `release`, `airfield-ui`, `protocol-change`) |
 
 ## Commands
 
-Run from `weatherstation/`:
+From the repo root (runs both Arduino C++ host tests and Android validation):
 
 ```bash
-./gradlew spotlessApply test build   # mandatory validation for every change
+./scripts/verify.sh             # mandatory full-stack validation (firmware + Android)
+./scripts/verify.sh --firmware  # Arduino C++ host unit tests only (~1s)
+./scripts/verify.sh --android   # Android spotlessApply + test + build only
+```
+
+Or run directly from `weatherstation/`:
+
+```bash
+./gradlew spotlessApply test build   # mandatory validation for Android changes
 ./gradlew testDebugUnitTest --tests 'com.kresshy.weatherstation.weather.ThermalAnalyzerTest'  # single test class
 ./gradlew assembleDebug              # signed debug APK -> app/build/outputs/apk/debug/
 ./gradlew jacocoTestReport           # coverage -> app/build/reports/jacoco/
@@ -45,6 +55,7 @@ A full run takes several minutes. Robolectric downloads Android runtime jars on 
 - **Single Heartbeat**: every UI update is driven by the atomic `ProcessedWeatherData` emitted from `WeatherRepositoryImpl.onRawDataReceived`, so raw values and trends never disagree.
 - **No emojis** anywhere: code, comments, documentation, changelogs, UI strings, commit messages.
 - **Logging**: use Timber. Never `System.out` or `android.util.Log` directly.
+- **Airfield UI (Always-Light High-Contrast)**: Theme stays Always-Light Material 3 (`Theme.Material3.Light.NoActionBar` + `MODE_NIGHT_NO`) for direct-sunlight legibility. Maximize graph drawing area: no cards around charts, no opaque pills over traces, and keep the launch status banner strictly single-line (`maxLines="1"`, `ellipsize="end"`, dark ink on amber for `POTENTIAL`). See `.agents/skills/airfield-ui/SKILL.md`.
 - **Charts**: MPAndroidChart, keeping the O(1) append-only plotting path for slow tablets.
 - **Persistence**: SharedPreferences for settings. Never rename an existing preference key (`pref_interval`, `pref_launch_detector_enabled`, and so on); testers' saved settings depend on them.
 
@@ -60,7 +71,7 @@ A full run takes several minutes. Robolectric downloads Android runtime jars on 
 
 ```
 activity/     WSActivity + PermissionDelegate, NavigationDelegate, UIEventDelegate
-fragment/     Dashboard, GraphView, BluetoothDeviceList, Settings, LogManager
+fragment/     Dashboard, BluetoothDeviceList, Settings, LogManager
 weather/      WeatherViewModel, WeatherUiState, WeatherMessageParser, ThermalAnalyzer, models
 domain/       Use cases bridging the ViewModel to both planes
 bluetooth/    Control Plane: WeatherConnectionControllerImpl, WeatherBluetoothManagerImpl,

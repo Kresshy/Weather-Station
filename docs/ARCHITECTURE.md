@@ -30,8 +30,9 @@ graph TD
         
         subgraph Fragments [Views]
             DF[Dashboard]
-            GVF[Graphs]
             BDLF[BT List]
+            SF[Settings]
+            LMF[Log Manager]
         end
     end
 

@@ -49,7 +49,13 @@ To ensure stable charts and reliable thermal analysis across various hardware ge
     - **Client-Only Mode**: Optimized for stability by removing server-socket overhead.
     - **Android 6.0+ Resiliency**: Specialized `PermissionHelper` and Java 8 compatibility fixes ensure 100% reliability on older airfield tablets.
 
-## 📥 Getting Started
+## Getting Started
+
+### Prerequisites
+- **JDK 17** (Android code targets Java 8 compatibility, built with the Java 17 toolchain).
+- **Android SDK (API 35)** configured via `ANDROID_HOME` or `weatherstation/local.properties`.
+- **C++17 compiler (`g++`)** for Arduino host unit tests (Xcode Command Line Tools on macOS, `build-essential` on Linux).
+- **Bash** to run `./scripts/verify.sh` (native on macOS/Linux; use Git Bash or WSL on Windows).
 
 ### 1. Arduino Setup
 Flash the definitive firmware located at **`arduino/weatherstation/weatherstation.ino`**.
@@ -58,25 +64,26 @@ Flash the definitive firmware located at **`arduino/weatherstation/weatherstatio
 
 ### 2. Android App
 Open the `/weatherstation` folder in Android Studio.
-- **Tech Stack**: Java 17, Dagger Hilt, ViewBinding, MPAndroidChart.
+- **Tech Stack**: Java 8 source/target (Java 17 toolchain), Dagger Hilt, ViewBinding, MPAndroidChart, Material 3 (Always-Light High-Contrast).
 - **Minimum SDK**: 23 (Android 6.0).
 - **Target SDK**: 35 (Android 15).
 
-##  Testing & Quality Control
+## Testing & Quality Control
 
-The project uses a mandatory validation sequence for every change:
+Run the full-stack verification script from the repo root (Arduino C++ host tests + Android formatting, tests, and build):
 ```bash
-./gradlew spotlessApply test build
+./scripts/verify.sh
 ```
-- **Unit Tests**: 50+ tests verifying thermal analysis, parsing, and UI state synchronization.
-- **Static Analysis**: PMD and Android Lint for code quality.
+- **Arduino Host Tests**: 8 C++ unit tests in `arduino/tests/weatherstation_test.cpp` compiled directly against `weatherstation.ino`.
+- **Android Tests**: 160+ JUnit, Mockito, Robolectric, and end-to-end Arduino-Android integration tests.
+- **Static Analysis**: Spotless, PMD, and Android Lint.
 
-## 🔢 Versioning
+## Versioning
 
 This project follows [Semantic Versioning (SemVer)](https://semver.org/):
 Detailed version changes can be found in the [changelogs/](changelogs/) directory.
 
-## 📄 License
+## License
 
 This project is licensed under the **MIT License**. See the [LICENSE](LICENSE) file for details.
 
